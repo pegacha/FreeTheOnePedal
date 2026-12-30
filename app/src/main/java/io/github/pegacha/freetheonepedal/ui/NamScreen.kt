@@ -59,11 +59,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pegacha.freetheonepedal.R
+import io.github.pegacha.freetheonepedal.nam.InstalledState
 import io.github.pegacha.freetheonepedal.nam.NamEffect
 import io.github.pegacha.freetheonepedal.nam.NamMode
 import io.github.pegacha.freetheonepedal.nam.NamSetting
 import io.github.pegacha.freetheonepedal.nam.NamSettings
 import io.github.pegacha.freetheonepedal.nam.NamStatus
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 private const val MAX_VOLUME =
@@ -241,7 +243,7 @@ private fun GainRow(gain: Int, onFind: () -> Unit, onReset: () -> Unit) {
 
 /** The level can only be found while there is something to hear. */
 @Composable
-private fun FindingDialog(message: String, found: Float?, onDone: (() -> Unit)? = null, onCancel: () -> Unit) {
+private fun FindingDialog(message: String, found: Float?, title: String = "Play a riff", onDone: (() -> Unit)? = null, onCancel: () -> Unit) {
     val progress by animateFloatAsState(found ?: 0f, label = "progress")
     LaunchedEffect(found == 1f) {
         if (found == 1f) {
@@ -252,7 +254,7 @@ private fun FindingDialog(message: String, found: Float?, onDone: (() -> Unit)? 
     AlertDialog(
         // A touch beside it, with a guitar in hand, shouldn't close it.
         onDismissRequest = {},
-        title = { Text(if (found == 1f) "Done" else "Play a riff") },
+        title = { Text(if (found == 1f) "Done" else title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Text(message)
@@ -300,7 +302,18 @@ private fun NamEffectsTab(viewModel: MainViewModel, status: NamStatus) {
     val both = status.mode == NamMode.BOTH
     val slot = status.mode?.slots?.let { if (both && right) it.last() else it.first() }?.takeIf { status.slots[it].name != null }
     var opened by rememberSaveable { mutableStateOf<Int?>(null) }
-    NamSettings.effects.firstOrNull { it.switch == opened }?.let { EffectSheet(it, status, slot, viewModel::setNamValue) { opened = null } }
+    // The pedal plays both through the effects of A.
+    val owner = if (both) 0 else slot ?: 0
+    val effects = NamSettings.effects(owner, status.settings.keys)
+    effects.firstOrNull { NamSettings.base(it.switch) == opened }?.let {
+        EffectSheet(it, status, slot, viewModel::setNamValue, onAuto = { viewModel.findGate(owner) }) { opened = null }
+    }
+    val gateProgress by viewModel.findingGate.collectAsStateWithLifecycle()
+    gateProgress?.let {
+        val threshold = effects.first { effect -> NamSettings.base(effect.switch) == NamSettings.GATE }.settings.first()
+        val found = "Threshold: ${threshold.fromWire(status.settings[threshold.id] ?: 0).toInt()} dB"
+        FindingDialog(if (it == 1f) found else "Leave the guitar at the volume you play at, but don't play until the bar is full.", it, "Don't play", onCancel = viewModel::stopFindingGate)
+    }
     TabContent {
         if (slot != null) {
             val other = (1 - slot).takeIf { status.slots[it].name != null }
@@ -320,14 +333,15 @@ private fun NamEffectsTab(viewModel: MainViewModel, status: NamStatus) {
         }
         Panel {
             Column {
-                NamSettings.effects.filter { it.switch in status.settings }.chunked(2).forEach { pair ->
+                effects.filter { it.switch in status.settings }.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        for (effect in pair) EffectCell(effect.name, status.settings[effect.switch] == 1, Modifier.weight(1f), onOpen = { opened = effect.switch }) {
+                        for (effect in pair) EffectCell(effect.name, status.settings[effect.switch] == 1, Modifier.weight(1f), onOpen = { opened = NamSettings.base(effect.switch) }) {
                             viewModel.setNamValue(effect.switch, if (it) 1 else 0)
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                if (both) Text("Shared by both captures", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         status.settings[NamSettings.DROP]?.let { DropSection(it, both) { drop -> viewModel.setNamValue(NamSettings.DROP, drop) } }
@@ -419,34 +433,38 @@ private fun StepButton(sign: String, description: String, enabled: Boolean, onCl
 /** What an effect has to set. It closes with a touch beside it: a finger that slips off a knob shouldn't do that. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EffectSheet(effect: NamEffect, status: NamStatus, slot: Int?, onChange: (Int, Int) -> Unit, onDismiss: () -> Unit) {
+private fun EffectSheet(effect: NamEffect, status: NamStatus, slot: Int?, onChange: (Int, Int) -> Unit, onAuto: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetGesturesEnabled = false, dragHandle = null) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val kind = NamSettings.base(effect.switch)
+            /** Where this capture has it. */
+            fun own(id: Int) = if (kind == effect.switch) id else NamSettings.twin(id)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label(effect.name, DOUBLER_ABOUT.takeIf { effect.switch == NamSettings.DOUBLER }, Modifier.weight(1f), MaterialTheme.typography.titleLarge)
+                Label(effect.name, DOUBLER_ABOUT.takeIf { kind == NamSettings.DOUBLER }, Modifier.weight(1f), MaterialTheme.typography.titleLarge)
+                if (kind == NamSettings.GATE) TextButton(onClick = onAuto) { Text("Auto") }
                 Switch(status.settings[effect.switch] == 1, { onChange(effect.switch, if (it) 1 else 0) })
             }
             if (effect.name == "EQ") {
-                ChoiceChips(listOf(0, 1), status.settings[NamSettings.EQ_POSITION], { if (it == 0) "Before the amp" else "After the amp" }) {
-                    onChange(NamSettings.EQ_POSITION, it)
+                ChoiceChips(listOf(0, 1), status.settings[own(NamSettings.EQ_POSITION)], { if (it == 0) "Before the amp" else "After the amp" }) {
+                    onChange(own(NamSettings.EQ_POSITION), it)
                 }
                 Faders(effect.settings.known(status)) { setting, value -> onChange(setting.id, setting.toWire(value)) }
             } else {
                 // Of what each capture has its own, only that of the one above.
-                val mono = status.settings[NamSettings.DOUBLER_WIDTH] == 0
+                val mono = status.settings[own(NamSettings.DOUBLER_WIDTH)] == 0
                 val settings = effect.settings.filter { it.id !in NamSettings.cabinetLevels || it.id == NamSettings.cabinetLevels[slot ?: 0] }
-                    .filter { it.id != NamSettings.DOUBLER_WIDTH || !mono }
-                if (effect.switch == NamSettings.DOUBLER) {
+                    .filter { NamSettings.base(it.id) != NamSettings.DOUBLER_WIDTH || !mono }
+                if (kind == NamSettings.DOUBLER) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Output", Modifier.weight(1f))
-                        ChoiceChips(listOf(true, false), mono, { if (it) "Mono" else "Stereo" }) { if (it != mono) onChange(NamSettings.DOUBLER_WIDTH, if (it) 0 else 100) }
+                        ChoiceChips(listOf(true, false), mono, { if (it) "Mono" else "Stereo" }) { if (it != mono) onChange(own(NamSettings.DOUBLER_WIDTH), if (it) 0 else 100) }
                     }
                 }
                 settings.chunked(3).forEach { Knobs(it, status, 68.dp, minOf(3, settings.size), onChange) }
-                if (effect.switch in NamSettings.single && status.mode == NamMode.BOTH) Text("Only with one capture at a time", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kind in NamSettings.single && status.mode == NamMode.BOTH) Text("Only with one capture at a time", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -472,11 +490,60 @@ private fun NamPedalTab(viewModel: MainViewModel) {
         Section(title = "Firmware", icon = R.drawable.ic_connection) {
             InfoRow("Running", if (status.installed) "NAM, installed" else "NAM, until power-off")
             status.load?.let { (usual, most) -> InfoRow("Processor", "$usual %, at most $most %") }
-            if (!status.installed || NamSettings.DELAY !in status.settings) Button(onClick = viewModel::tryFirmware) { Text("Try the new firmware") }
-            Button(onClick = viewModel::startOriginal) { Text("Back to IK's firmware") }
+            Installing(viewModel, status)
+            val backUpTo = rememberSaver(viewModel::backUpAll)
+            OutlinedButton(onClick = { backUpTo("TONEX ONE full ${LocalDate.now()}.bin") }) { Text("Full backup") }
+            OutlinedButton(onClick = viewModel::startOriginal) { Text("Back to IK's firmware") }
         }
         Footswitch(viewModel)
     }
+}
+
+private enum class FlashChange(val label: String) { INSTALL("Install"), UPDATE("Update"), REMOVE("Remove") }
+
+@Composable
+private fun Installing(viewModel: MainViewModel, status: NamStatus) {
+    val installed by viewModel.installed.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf<FlashChange?>(null) }
+    val backUpTo = rememberSaver(viewModel::install)
+    val changes = when (installed) {
+        InstalledState.NONE -> listOf(FlashChange.INSTALL)
+        InstalledState.OLDER -> listOf(FlashChange.UPDATE, FlashChange.REMOVE)
+        InstalledState.CURRENT -> listOf(FlashChange.REMOVE)
+        InstalledState.UNKNOWN -> listOf(FlashChange.INSTALL, FlashChange.REMOVE)
+    }
+    if (status.installed && installed == InstalledState.OLDER) OutlinedButton(onClick = viewModel::tryFirmware) { Text("Try the new firmware") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (change in changes) {
+            if (change == FlashChange.REMOVE) OutlinedButton(onClick = { asking = change }) { Text(change.label) }
+            else Button(onClick = { asking = change }) { Text(change.label) }
+        }
+    }
+    val change = asking ?: return
+    AlertDialog(
+        onDismissRequest = { asking = null },
+        title = { Text("${change.label} the NAM firmware?") },
+        text = {
+            Text(
+                when (change) {
+                    FlashChange.INSTALL -> "The pedal will start with it. First, choose where to save a full backup of the pedal (16 MB)."
+                    FlashChange.UPDATE -> "Captures and settings stay."
+                    FlashChange.REMOVE -> "The pedal will start with IK's again."
+                } + "\n\nTurn your amp down.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                asking = null
+                when (change) {
+                    FlashChange.INSTALL -> backUpTo("TONEX ONE full ${LocalDate.now()}.bin")
+                    FlashChange.UPDATE -> viewModel.install(null)
+                    FlashChange.REMOVE -> viewModel.uninstall()
+                }
+            }) { Text(change.label) }
+        },
+        dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -495,5 +562,12 @@ private fun Footswitch(viewModel: MainViewModel) {
         InfoRow("ALT + tap", "Bypass")
         InfoRow("Hold 3 s", "Tuner")
         InfoRow("Hold 8 s", "IK's firmware")
+    }
+    val status by viewModel.nam.collectAsStateWithLifecycle()
+    if (!status.knobsAsIk) return
+    Section(title = "ALT", icon = R.drawable.ic_tab_edit) {
+        InfoRow("Tap", "Gain, gate, comp, reverb")
+        InfoRow("Hold 3 s", "Lock the knobs")
+        InfoRow("Hold 6 s", "Setup")
     }
 }

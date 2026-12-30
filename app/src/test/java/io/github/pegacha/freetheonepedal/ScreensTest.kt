@@ -7,6 +7,8 @@ import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -36,6 +38,7 @@ import io.github.pegacha.freetheonepedal.captures.ToneQuery
 import io.github.pegacha.freetheonepedal.captures.ToneService
 import io.github.pegacha.freetheonepedal.nam.DemoNam
 import io.github.pegacha.freetheonepedal.nam.NamMode
+import io.github.pegacha.freetheonepedal.nam.InstalledState
 import io.github.pegacha.freetheonepedal.nam.NamSettings
 import io.github.pegacha.freetheonepedal.protocol.Slot
 import io.github.pegacha.freetheonepedal.protocol.ValueKey
@@ -372,6 +375,69 @@ class ScreensTest {
     }
 
     @Test
+    fun `installs the NAM firmware and removes it`() {
+        connectDemo()
+        viewModel.startNam()
+        wait { viewModel.nam.value.ready && viewModel.busy.value == null }
+        tab("Pedal")
+        compose.onNodeWithText("NAM, until power-off").assertIsDisplayed()
+        compose.onNodeWithText("Remove").assertDoesNotExist()
+        compose.onNodeWithText("Install").performClick()
+        compose.onNodeWithText("Install the NAM firmware?").assertIsDisplayed()
+        picture("52-install")
+        compose.onNodeWithText("Cancel").performClick()
+
+        // Nowhere to save it: nothing may be written.
+        viewModel.install(Uri.fromFile(File("/nowhere/backup.bin")))
+        wait { viewModel.message.value != null && viewModel.busy.value == null }
+        assertEquals(false, viewModel.nam.value.ready)
+        viewModel.messageShown()
+        connectDemo()
+        viewModel.startNam()
+        wait { viewModel.nam.value.ready && viewModel.busy.value == null }
+        assertEquals(InstalledState.NONE, viewModel.installed.value)
+
+        tab("Pedal")
+        compose.onNodeWithText("Full backup").assertIsDisplayed()
+        val copy = File.createTempFile("copy", ".bin").apply { deleteOnExit() }
+        viewModel.backUpAll(Uri.fromFile(copy))
+        compose.waitUntil(30_000) { shadowOf(Looper.getMainLooper()).idle(); viewModel.busy.value == null }
+        assertEquals("Backed up", viewModel.message.value)
+        assertEquals(1L shl 24, copy.length())
+        assertEquals(true, viewModel.nam.value.ready)
+        assertEquals(InstalledState.NONE, viewModel.installed.value)
+
+        val file = File.createTempFile("full", ".bin").apply { deleteOnExit() }
+        // What plays from memory now is what stays, not what the pedal had stored.
+        val amp = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "Amp A.nam").apply { writeBytes(File("../protocol/src/test/resources/a2_example.nam").readBytes()) }
+        viewModel.importCaptures(listOf(Uri.fromFile(amp)))
+        wait { viewModel.captures.value.isNotEmpty() && viewModel.busy.value == null }
+        viewModel.load(viewModel.captures.value.flatMap { it.captures }.single(), 0)
+        wait { viewModel.nam.value.slots[0].name == "Amp A" && viewModel.busy.value == null }
+        viewModel.setNamValue(NamSettings.CHORUS, 1)
+        wait { viewModel.nam.value.settings[NamSettings.CHORUS] == 1 }
+        viewModel.install(Uri.fromFile(file))
+        compose.waitUntil(30_000) { shadowOf(Looper.getMainLooper()).idle(); viewModel.busy.value == null }
+        assertEquals("Installed", viewModel.message.value)
+        assertEquals(1L shl 24, file.length())
+        assertEquals("Amp A", viewModel.nam.value.slots[0].name)
+        assertEquals(1, viewModel.nam.value.settings[NamSettings.CHORUS])
+        wait { viewModel.installed.value == InstalledState.CURRENT }
+        tab("Pedal")
+        compose.onNodeWithText("NAM, installed").assertIsDisplayed()
+        compose.onNodeWithText("Install").assertDoesNotExist()
+        compose.onNodeWithText("Update").assertDoesNotExist()
+        picture("53-installed")
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Remove the NAM firmware?").assertIsDisplayed()
+        viewModel.uninstall()
+        wait { viewModel.status.value.ready && viewModel.busy.value == null }
+        viewModel.startNam()
+        wait { viewModel.nam.value.ready && viewModel.busy.value == null && viewModel.installed.value == InstalledState.NONE }
+        assertEquals(false, viewModel.nam.value.installed)
+    }
+
+    @Test
     fun `levels stay matched when captures change`() {
         connectDemo()
         viewModel.startNam()
@@ -541,8 +607,30 @@ class ScreensTest {
         // Tapping the name changes to the other, on the pedal too.
         compose.onNodeWithText("Amp B").performScrollTo()
         picture("39-effects")
+        // Its own effects, not those of the other.
+        compose.onNodeWithContentDescription("Chorus on").performScrollTo().performClick()
+        wait { nam().settings[NamSettings.twin(NamSettings.CHORUS)] == 1 }
+        assertEquals(0, nam().settings[NamSettings.CHORUS])
+        compose.onNodeWithContentDescription("Chorus on").assertIsOn()
+        compose.onNodeWithText("Doubler").performScrollTo().performClick()
+        compose.onNodeWithText("Stereo").performScrollTo().performClick()
+        wait { nam().settings[NamSettings.twin(NamSettings.DOUBLER_WIDTH)] == 100 }
+        compose.onNodeWithContentDescription("Width").assertExists()
+        closeSheet()
+        assertEquals(0, nam().settings[NamSettings.DOUBLER_WIDTH])
+        compose.onNodeWithText("Shared by both captures").assertDoesNotExist()
+        compose.onNodeWithText("Gate").performScrollTo().performClick()
+        picture("54-gate")
+        compose.onNodeWithText("Auto").performClick()
+        compose.onNodeWithText("Don't play").assertIsDisplayed()
+        picture("55-gate-auto")
+        compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); viewModel.findingGate.value == null }
+        assertEquals(listOf(0, 1), listOf(nam().settings[NamSettings.GATE], nam().settings[NamSettings.twin(NamSettings.GATE)]))
+        closeSheet()
+        compose.onNodeWithText("Amp B").performScrollTo()
         act({ nam().mode == NamMode.A }) { compose.onNodeWithText("Amp B").performClick() }
         compose.onNodeWithText("Amp A").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Chorus on").performScrollTo().assertIsOff()
 
         for ((effect, knob, picture) in listOf(Triple("Boost", "Boost", "48-boost"), Triple("Phaser", "Feedback", null), Triple("Chorus", "Depth", null), Triple("Delay", "Repeats", "49-delay"))) {
             val id = NamSettings.effects.first { it.name == effect }.switch
@@ -560,7 +648,10 @@ class ScreensTest {
         picture("47-mid")
         val turned = nam().settings[mid]
         act({ nam().stomp && nam().settings[mid] == 0 }) { viewModel.setStomp(true) }
+        // Effects belong to a capture as much as its knobs do.
+        act({ nam().settings[NamSettings.PHASER] == 1 }) { viewModel.setNamValue(NamSettings.PHASER, 1) }
         act({ !nam().stomp && nam().settings[mid] == turned }) { viewModel.setStomp(false) }
+        assertEquals(listOf(0, 1), listOf(nam().settings[NamSettings.PHASER], nam().settings[NamSettings.twin(NamSettings.CHORUS)]))
         compose.onNodeWithContentDescription("Doubler on").performScrollTo().performClick()
         wait { nam().settings[NamSettings.DOUBLER] == 1 }
         compose.onNodeWithContentDescription("Level").assertDoesNotExist()
@@ -624,7 +715,10 @@ class ScreensTest {
         wait { viewModel.captures.value.flatMap { it.captures }.size == 3 && viewModel.busy.value == null }
         fun capture(name: String) = viewModel.captures.value.flatMap { it.captures }.first { it.name == name }
         val pedal = DemoNam(installed = true)
-        fun connect() = kotlinx.coroutines.runBlocking { viewModel.connectRunning(pedal) }
+        fun connect() {
+            kotlinx.coroutines.runBlocking { viewModel.connectRunning(pedal) }
+            wait { viewModel.nam.value.ready }
+        }
         connect()
         assertTrue(viewModel.nam.value.installed)
         viewModel.load(capture("Amp A"), 0)
@@ -645,6 +739,15 @@ class ScreensTest {
         wait { !viewModel.nam.value.stomp && viewModel.nam.value.slots[0].name == "Amp A" && viewModel.busy.value == null }
         viewModel.setStomp(true)
         wait { viewModel.nam.value.stomp && viewModel.nam.value.slots[0].name == "Fuzz" && viewModel.busy.value == null }
+
+        // Its own knobs, in setup.
+        pedal.turn(NamSettings.STOMP, 0)
+        wait { !viewModel.stomp.value && viewModel.nam.value.slots[0].name == "Amp A" && viewModel.busy.value == null }
+        pedal.turn(NamSettings.STOMP, 1)
+        wait { viewModel.stomp.value && viewModel.nam.value.slots[0].name == "Fuzz" && viewModel.busy.value == null }
+        pedal.turn(NamSettings.output.id, 60)
+        connect()
+        assertEquals(60, viewModel.nam.value.settings[NamSettings.output.id])
     }
 
     @Test

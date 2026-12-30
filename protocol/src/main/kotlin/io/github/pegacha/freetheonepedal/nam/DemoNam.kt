@@ -7,12 +7,17 @@ import java.util.Timer
 import kotlin.concurrent.fixedRateTimer
 import kotlin.math.pow
 
-/** A pretend pedal with the NAM firmware, for the demo and the tests. It answers as a real one was seen to. With [playing], its meters keep going. */
-class DemoNam(private val playing: Boolean = false, private val installed: Boolean = false) : PedalLink {
+/**
+ * A pretend pedal with the NAM firmware, for the demo and the tests. It answers as a real one was seen to. With [playing],
+ * its meters keep going; with [shared], both captures have the same effects, as in older firmware.
+ */
+class DemoNam(private val playing: Boolean = false, private val installed: Boolean = false, private val flash: DemoFlash = DemoFlash(), shared: Boolean = false) : PedalLink {
+    private var onLost: () -> Unit = {}
     private var gain = 0x22
 
     /** How hard it is played. */
     var guitar = 0x0A0000
+    private var changes = 0
     private var player: Timer? = null
     private var onBytes: (ByteArray) -> Unit = {}
     private val received = java.io.ByteArrayOutputStream()
@@ -35,7 +40,10 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         0x40 to 0, 0x41 to 1, 0x42 to 0, 0x43 to 80, 0x44 to 0, 0x45 to 80, 0x58 to 0, 0x59 to 100, 0x5A to 0, 0x5B to 0, 0x03 to 0, 0x60 to 0, 0x61 to 440, 0x62 to 0, 0x63 to 0, 0x64 to 0, 0x65 to 3, 0x66 to 0, 0x68 to 0, 0x69 to 50, 0x6A to 0, 0x6B to 100,
         0x70 to 0, 0x71 to 60, 0x72 to 60, 0x78 to 0, 0x79 to 5, 0x7A to 80, 0x7B to 40,
         0x80 to 0, 0x81 to 8, 0x82 to 60, 0x83 to 60, 0x88 to 0, 0x89 to 350, 0x8A to 35, 0x8B to 35, 0x8C to 50,
-    ).apply { (0x48..0x51).forEach { put(it, 0) } }
+    ).apply {
+        (0x48..0x51).forEach { put(it, 0) }
+        if (!shared) putAll(NamSettings.forBoth(this))
+    }
 
     /** Everything it was told in text, for the tests. */
     val commands = mutableListOf<String>()
@@ -44,6 +52,7 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
 
     override suspend fun open(onBytes: (ByteArray) -> Unit, onLost: () -> Unit) {
         this.onBytes = onBytes
+        this.onLost = onLost
         if (playing) player = fixedRateTimer(daemon = true, period = 50) { meter() }
     }
 
@@ -56,11 +65,25 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         received.write(bytes)
         while (true) {
             val data = received.toByteArray()
-            val used = frame?.let { takePayload(it, data) } ?: if (frame == null) takeCommand(data) else 0
+            val used = if (flash.expectsData) takeSector(data) else frame?.let { takePayload(it, data) } ?: if (frame == null) takeCommand(data) else 0
             if (used == 0) return
             received.reset()
             received.write(data, used, data.size - used)
         }
+    }
+
+    private fun takeSector(data: ByteArray): Int {
+        if (data.size < 4 + PedalFlash.SECTOR) return 0
+        flashSays(flash.take(data.copyOf(4 + PedalFlash.SECTOR)))
+        return 4 + PedalFlash.SECTOR
+    }
+
+    private fun flashSays(answer: ByteArray?) {
+        if (answer != null) return onBytes(answer)
+        val lost = onLost
+        onBytes = {}
+        onLost = {}
+        lost()
     }
 
     private fun takePayload(waiting: Frame, data: ByteArray): Int? {
@@ -100,7 +123,7 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         val length = when (kind) {
             's', 'l', 'z' -> 5
             '#' -> 8
-            'W' -> 6
+            'W', 'J' -> 6
             'O', 'r', 'm' -> 3
             '~' -> 4
             else -> 2
@@ -119,6 +142,7 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
                 say("[a 4x32 sync=1slot FSE=0 bcp=1 txfse=0] frames=109192 err rx=0 tx=0 out=$sound route=1 gain=-18dB")
             }
             command == "!~48" -> { rate = 48000; dsp() }
+            command.startsWith("!J") -> flashSays(flash.obey(command.drop(2)))
             command == "!m1" -> { deferred = true; dsp() }
             command.startsWith("!W04") -> gain = command.substring(4, 6).toInt(16)
             command == "!Q" -> {
@@ -126,7 +150,7 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
                 say("AUDIO fw=clean-start-1 ready=1 i2cerr=0 uptime_ms=5785 cpu_hz=600000000")
             }
             command == "!sCT1" -> controls = true
-            command == "!sCTS" -> say("CTL on=${if (controls) 1 else 0} layer=0 vol=-120dB/10 drive=0 bass=0 treble=0")
+            command == "!sCTS" -> say("CTL on=${if (controls) 1 else 0} layer=0 vol=-120dB/10 ampA=0/0/0/0")
             command == "!sBTS" -> say("SEL st=00000000 ik=00000000 pedal=${if (installed) 1 else 0} bank=-1 rearms=0")
             command == "!sPRM" -> report()
             command == "!sULS" -> {
@@ -163,10 +187,17 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         }
     }
 
+    /** A setting changed on the pedal itself. */
+    fun turn(id: Int, value: Int) {
+        settings[id] = value
+        changes++
+        meter()
+    }
+
     fun meter() {
         val output = (0x080000 * 10.0.pow((settings[0x03] ?: 0) / 200.0)).toInt().coerceAtMost(0x7FFFFF)
         val input = (guitar * 10.0.pow(((gain shr 4) - 2) * 3 / 20.0)).toInt().coerceAtMost(0x7FFFFF)
-        say("MTR in=%06x l=%06x r=%06x clips=0 gr=0 gate=-1 chg=0".format(input, output, output))
+        say("MTR in=%06x l=%06x r=%06x clips=0 gr=0 gate=-1 chg=$changes".format(input, output, output))
     }
 
     private fun dsp() = say("DSP rate=$rate mode=${if (deferred) "deferred" else "dry"} src=adc proc=bypass+0dB block=32")

@@ -70,7 +70,6 @@ fun MainScreen(viewModel: MainViewModel) {
     // Without the pedal nothing is heard.
     val heard = if (offline) NamStatus() else nam
 
-    KeepScreenOn(((ready || heard.ready) && !demo) || page == Page.TUNER)
 
     // The pedal's own footswitch opens and closes the tuner too.
     var wasTuning by rememberSaveable { mutableStateOf(false) }
@@ -83,6 +82,7 @@ fun MainScreen(viewModel: MainViewModel) {
     // TONE3000 is of no use to IK's firmware.
     LaunchedEffect(ready) { if (ready && page == Page.BROWSE) page = null }
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    KeepScreenOn(((ready || heard.ready) && !demo) || page == Page.TUNER || busy?.pedal == true)
     LaunchedEffect(page, trial, busy == null) {
         if (trial != null && busy == null && page != Page.BROWSE && page != Page.TUNER) viewModel.stopTrying()
     }
@@ -247,7 +247,10 @@ private fun BusyDialog(viewModel: MainViewModel, plugged: Boolean) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val done = work.done
-                if (done == null) {
+                val progress = work.progress
+                if (progress != null) {
+                    LinearProgressIndicator(progress = { progress })
+                } else if (done == null) {
                     LinearProgressIndicator()
                 } else {
                     LinearProgressIndicator(progress = { done.toFloat() / work.total })

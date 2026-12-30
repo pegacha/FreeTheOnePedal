@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
@@ -45,10 +46,10 @@ class NamTest {
     @Test
     fun `the start table is the one the firmware's own loader writes`() {
         val firmware = RamFirmware.parse(elf)
-        assertEquals(104356, firmware.code.size)
+        assertEquals(105764, firmware.code.size)
         val table = ByteBuffer.wrap(firmware.startTable).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(
-            listOf(0x412000D1, 0x20000401, 0, 0, 0x2001D020, 0x2001D000, 0, 0, 0x20000000, 116992, 0),
+            listOf(0x412000D1, 0x20000401, 0, 0, 0x2001D020, 0x2001D000, 0, 0, 0x20000000, 118400, 0),
             List(11) { table.getInt() },
         )
         assertThrows(LayoutException::class.java) { RamFirmware.parse(example) }
@@ -76,7 +77,7 @@ class NamTest {
         fun bytes(vararg values: Int) = values.map { it.toByte() }
         assertEquals(
             listOf(
-                bytes(1, 4, 4, 0x20, 0, 0, 0, 0, 0, 1, 0x97, 0xA4),
+                bytes(1, 4, 4, 0x20, 0, 0, 0, 0, 0, 1, 0x9D, 0x24),
                 bytes(1, 4, 4, 0x20, 1, 0xD0, 0, 0, 0, 0, 0, 44),
                 bytes(1, 0x0B, 0x0B, 0x20, 1, 0xD0, 0, 0, 0, 0, 0, 0),
             ),
@@ -305,5 +306,65 @@ class NamTest {
         assertEquals(2, client.sceneSettings()[NamSettings.DROP])
         client.measureLoad()
         assertEquals(37 to 43, client.status.value.load)
+    }
+
+    @Test
+    fun `each capture has its own effects`() = runBlocking {
+        val ids = NamSettings.effects.filter { it.switch != NamSettings.CABINET }.flatMap { effect -> effect.settings.map { it.id } + effect.switch } + NamSettings.EQ_POSITION
+        assertEquals(51, ids.toSet().size)
+        for (id in ids) {
+            assertEquals(true, NamSettings.isEffect(id) && NamSettings.isEffect(NamSettings.twin(id)))
+            assertEquals(id, NamSettings.base(NamSettings.twin(id)))
+        }
+        for (id in listOf(0x10, 0x1C, 0x58, 0x5B, 0x60, 0x62, 0x66)) assertEquals(false, NamSettings.isEffect(id))
+
+        // Saved when both shared theirs: neither changes. Then only B.
+        val new = NamClient(DemoNam(), this).apply { connect() }
+        new.applySettings(mapOf(0x20 to 1, 0x21 to -48))
+        assertEquals(listOf(1, 1, -48, -48), listOf(0x20, 0x90, 0x21, 0x91).map { new.status.value.settings[it] })
+        new.applySettings(mapOf(0x20 to 1, 0x90 to 0))
+        assertEquals(listOf(1, 0), listOf(0x20, 0x90).map { new.status.value.settings[it] })
+        val own = NamSettings.effects(1, new.status.value.settings.keys)
+        assertEquals(listOf(0x90, 0x91), own.first().let { listOf(it.switch, it.settings.first().id) })
+        assertEquals(NamSettings.CABINET, own.first { it.name == "Cabinet" }.switch)
+        new.disconnect()
+
+        // An older firmware has one set, for both.
+        val old = NamClient(DemoNam(shared = true), this).apply { connect() }
+        old.applySettings(mapOf(0x20 to 1, 0x90 to 0))
+        assertEquals(1, old.status.value.settings[0x20])
+        assertEquals(null, old.status.value.settings[0x90])
+        assertEquals(0x20, NamSettings.effects(1, old.status.value.settings.keys).first().switch)
+        old.disconnect()
+    }
+
+    @Test
+    fun `sets the gate just above the noise`() = connected { client, pedal ->
+        suspend fun find(slot: Int, guitar: (Int) -> Int): Pair<Int, List<Float>> {
+            val progress = mutableListOf<Float>()
+            val found = backgroundScope.async { client.findGate(slot) { progress += it } }
+            var reading = 0
+            while (!found.isCompleted) {
+                delay(50)
+                pedal.guitar = guitar(reading++)
+                pedal.meter()
+            }
+            return found.await() to progress
+        }
+        // Peaks at -66 dB, a little up and down, with a click. It closes at 6 below, and has 2 to spare.
+        val (threshold, progress) = find(0) { if (it == 60) 0x100000 else 0x1060 - it % 7 * 100 }
+        assertEquals(-58, threshold)
+        assertEquals(listOf(1, -58), listOf(0x20, 0x21).map { client.status.value.settings[it] })
+        assertEquals(listOf(0, -60), listOf(0x90, 0x91).map { client.status.value.settings[it] })
+        assertEquals(progress.sorted(), progress)
+        assertEquals(1f, progress.last(), 0f)
+        // For B, after some playing: only what follows it counts.
+        val (other, again) = find(1) { if (it in 30..50) 0x200000 else 0x2100 }
+        assertEquals(-51, other)
+        assertEquals(2, again.count { it == 0f })
+        assertEquals(listOf(-58, 1, -51), listOf(0x21, 0x90, 0x91).map { client.status.value.settings[it] })
+        // As far as it goes.
+        assertEquals(-20, find(0) { 0x0A0000 }.first)
+        assertEquals(-90, find(0) { 0 }.first)
     }
 }

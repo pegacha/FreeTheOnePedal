@@ -27,14 +27,19 @@ import io.github.pegacha.freetheonepedal.captures.ToneQuery
 import io.github.pegacha.freetheonepedal.captures.ToneService
 import io.github.pegacha.freetheonepedal.library.Library
 import io.github.pegacha.freetheonepedal.library.LibraryPreset
-import io.github.pegacha.freetheonepedal.nam.DemoNam
-import io.github.pegacha.freetheonepedal.nam.Loader
 import io.github.pegacha.freetheonepedal.nam.Cabinet
+import io.github.pegacha.freetheonepedal.nam.DemoFlash
+import io.github.pegacha.freetheonepedal.nam.DemoNam
+import io.github.pegacha.freetheonepedal.nam.Installation
+import io.github.pegacha.freetheonepedal.nam.InstalledState
+import io.github.pegacha.freetheonepedal.nam.Installer
+import io.github.pegacha.freetheonepedal.nam.Loader
 import io.github.pegacha.freetheonepedal.nam.NamCapture
 import io.github.pegacha.freetheonepedal.nam.NamClient
 import io.github.pegacha.freetheonepedal.nam.NamMode
 import io.github.pegacha.freetheonepedal.nam.NamSettings
 import io.github.pegacha.freetheonepedal.nam.NamStatus
+import io.github.pegacha.freetheonepedal.nam.PedalFlash
 import io.github.pegacha.freetheonepedal.nam.RamFirmware
 import io.github.pegacha.freetheonepedal.protocol.CABINET_ACTIVE
 import io.github.pegacha.freetheonepedal.protocol.DemoPedal
@@ -42,9 +47,9 @@ import io.github.pegacha.freetheonepedal.protocol.LayoutException
 import io.github.pegacha.freetheonepedal.protocol.LedColor
 import io.github.pegacha.freetheonepedal.protocol.PRESET_COUNT
 import io.github.pegacha.freetheonepedal.protocol.PedalClient
-import io.github.pegacha.freetheonepedal.protocol.PedalState
 import io.github.pegacha.freetheonepedal.protocol.PedalException
 import io.github.pegacha.freetheonepedal.protocol.PedalLink
+import io.github.pegacha.freetheonepedal.protocol.PedalState
 import io.github.pegacha.freetheonepedal.protocol.PedalStatus
 import io.github.pegacha.freetheonepedal.protocol.Phase
 import io.github.pegacha.freetheonepedal.protocol.Preset
@@ -60,11 +65,14 @@ import io.github.pegacha.freetheonepedal.usb.UsbPorts
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -75,6 +83,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -86,7 +95,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Work that takes a while, shown over the screen. [done] of [total] is null when it can't be told. */
-data class Busy(val label: String, val done: Int? = null, val total: Int = 0, val pedal: Boolean = false)
+data class Busy(val label: String, val done: Int? = null, val total: Int = 0, val pedal: Boolean = false, val progress: Float? = null)
 
 /** What is seen of TONE3000. [page] is the last one that was read. */
 data class Browsing(
@@ -201,7 +210,11 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
                     when {
                         demo -> connectOriginal(DemoPedal())
                         ports.current == PedalPort.NAM -> connectRunning(UsbLink(getApplication(), PedalPort.NAM))
-                        ports.current == PedalPort.LOADER -> throw PedalException("The pedal is between two firmwares. Unplug it and plug it in again.")
+                        ports.current == PedalPort.LOADER -> {
+                            // Also the way back if it can't start by itself any more.
+                            startFromMemory(ownFirmware())
+                            putCapturesBack()
+                        }
                         else -> connectOriginal(UsbLink(getApplication(), PedalPort.ORIGINAL))
                     }
                 }
@@ -277,11 +290,20 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         namClient.value = new
         new.isLoudest = _loudest.value
         new.connect()
-        // It may have been turned off while the app was away from the pedal.
-        if (!_loudest.value && (new.status.value.settings[NamSettings.output.id] ?: 0) != 0) new.setValue(NamSettings.output.id, 0)
+        val following = pedalScope.launch { follow(new) }
         pedalScope.launch {
             new.status.first { it.phase == Phase.OFFLINE }
+            following.cancel()
             new.disconnect()
+        }
+    }
+
+    /** Regular or Stomp can also be chosen on the pedal; each has its own captures. */
+    private suspend fun follow(pedal: NamClient) {
+        pedal.status.map { it.stomp }.distinctUntilChanged().drop(1).collect {
+            busy.first { it == null }
+            val stomp = pedal.status.value.stomp
+            if (namClient.value === pedal && pedal.status.value.ready && stomp != _stomp.value) setStomp(stomp)
         }
     }
 
@@ -337,6 +359,7 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         namClient.value?.disconnect()
         namClient.value = null
         gainSearch?.cancel()
+        gateSearch?.cancel()
         _scene.value = null
         _trial.value = null
         _demo.value = false
@@ -355,7 +378,7 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         letGo()
         if (demo) {
             _demo.value = true
-            connectNam(DemoNam(playing = true))
+            connectNam(DemoNam(playing = true, installed = demoFlash.startsNam, flash = demoFlash))
         } else {
             val firmware = ownFirmware()
             startFromMemory(firmware)
@@ -404,18 +427,135 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
     fun tryFirmware() = switch("Starting the test firmware") {
         val pedal = namClient.value ?: return@switch
         val settings = pedal.sceneSettings()
-        val firmware = ownFirmware()
-        pedal.leave()
-        letGo()
-        ports.await(PedalPort.ORIGINAL, 20_000) ?: throw PedalException("The pedal didn't change over. Unplug it and plug it in again.")
-        delay(2000)
-        startFromMemory(firmware, justAppeared = true)
+        replaceRunning(pedal)
         try {
             putCapturesBack()
             namClient.value?.applySettings(settings)
         } catch (e: IOException) {
             report(e)
         }
+    }
+
+    /** Through IK's firmware, to the app's own in the pedal's memory. */
+    private suspend fun replaceRunning(pedal: NamClient) {
+        val firmware = ownFirmware()
+        pedal.leave()
+        letGo()
+        ports.await(PedalPort.ORIGINAL, 20_000) ?: throw PedalException("The pedal didn't change over. Unplug it and plug it in again.")
+        delay(2000)
+        startFromMemory(firmware, justAppeared = true)
+    }
+
+    // Installing
+
+    private val demoFlash = DemoFlash()
+
+    private suspend fun installation(demo: Boolean): Installation {
+        val firmware = ownFirmware()
+        val selector = withContext(Dispatchers.IO) { getApplication<Application>().assets.open("selector.bin").use { it.readBytes() } }
+        return Installation(firmware, selector, demoFlash.original.takeIf { demo })
+    }
+
+    /** What the pedal has installed, next to the app's own. */
+    val installed: StateFlow<InstalledState> = nam
+        .map { it.flash to it.installed }.distinctUntilChanged()
+        .map { (flash, installed) ->
+            (if (flash.isEmpty()) null else installation(_demo.value).state(flash)) ?: if (installed) InstalledState.OLDER else InstalledState.NONE
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, InstalledState.NONE)
+
+    /** Installs the app's NAM firmware on the pedal. The first time, all that is on the pedal goes to [backup] before. */
+    fun install(backup: Uri?) = changeFlash("Installing") { flash, installation ->
+        val installer = Installer(flash, installation)
+        if (backup != null) backUpFlash(installer, backup)
+        _busy.value = Busy("Installing", pedal = true, progress = 0f)
+        installer.install(::showProgress)
+        PedalFlash.Restart.INSTALLED
+    }
+
+    /** All that is on the pedal. Only reads. */
+    fun backUpAll(to: Uri) = changeFlash("Backing up") { flash, installation ->
+        backUpFlash(Installer(flash, installation), to)
+        null
+    }
+
+    fun uninstall() = changeFlash("Removing") { flash, installation ->
+        Installer(flash, installation).remove(::showProgress)
+        PedalFlash.Restart.PLAIN
+    }
+
+    private fun showProgress(progress: Float) = _busy.update { it?.copy(progress = progress) }
+
+    private suspend fun backUpFlash(installer: Installer, to: Uri) {
+        _busy.value = Busy("Backing up", pedal = true, progress = 0f)
+        val resolver = getApplication<Application>().contentResolver
+        val written = CRC32()
+        val output = resolver.openOutputStream(to, "wt") ?: throw IOException("The file can't be written")
+        output.buffered(1 shl 16).use { file -> installer.backUp(CheckedOutputStream(file, written), ::showProgress) }
+        val saved = CRC32()
+        open(to).use { file ->
+            val chunk = ByteArray(1 shl 16)
+            while (true) {
+                val count = file.read(chunk)
+                if (count < 0) break
+                saved.update(chunk, 0, count)
+            }
+        }
+        if (saved.value != written.value) throw IOException("The backup wasn't saved properly. Nothing was changed on the pedal.")
+    }
+
+    private fun changeFlash(label: String, change: suspend (PedalFlash, Installation) -> PedalFlash.Restart?) = switch(label) {
+        val pedal = namClient.value ?: return@switch
+        val demo = _demo.value
+        val installation = installation(demo)
+        val settings = pedal.sceneSettings()
+        val sound = pedal.status.value.sound
+        // Started from memory, the pedal has other captures stored than it plays, or none.
+        val unsaved = !pedal.status.value.installed && (0..1).any { stored(key("slot$it")) != null }
+        val hadIt = installed.value != InstalledState.NONE
+        // The one that is installed may be from before this.
+        if (!demo && pedal.status.value.flash.isEmpty()) replaceRunning(pedal)
+        letGo()
+        _demo.value = demo
+        val flash = PedalFlash(if (demo) DemoNam(flash = demoFlash) else UsbLink(getApplication(), PedalPort.NAM))
+        val restart = try {
+            if (!flash.open()) throw PedalException("The pedal can't read its memory. Nothing was changed.")
+            change(flash, installation).also { if (it != null) flash.restart(it) }
+        } finally {
+            withContext(NonCancellable) { flash.close() }
+        }
+        if (restart == null) {
+            connectNam(if (demo) DemoNam(playing = true, installed = demoFlash.startsNam, flash = demoFlash) else UsbLink(getApplication(), PedalPort.NAM))
+            val same = namClient.value ?: return@switch
+            if (filled(same).isEmpty()) {
+                putCapturesBack()
+                same.applySettings(settings)
+            }
+            same.setSound(sound)
+            say("Backed up")
+            return@switch
+        }
+        val nam = restart == PedalFlash.Restart.INSTALLED
+        if (demo) {
+            if (nam) connectNam(DemoNam(playing = true, installed = true, flash = demoFlash)) else connectOriginal(DemoPedal())
+        } else {
+            phonePreferences.edit().putBoolean("installed", nam).apply()
+            delay(1500)
+            val port = if (nam) PedalPort.NAM else PedalPort.ORIGINAL
+            ports.await(port, 20_000) ?: throw PedalException("Done, but the pedal didn't restart. Unplug it and plug it in again.")
+            delay(1000)
+            val link = UsbLink(getApplication(), port, justAppeared = true)
+            if (!nam) connectOriginal(link) else if (unsaved) connectNam(link) else connectRunning(link)
+        }
+        val new = namClient.value
+        if (nam && new != null) {
+            if (unsaved) {
+                putCapturesBack()
+                removeOthers(new)
+            }
+            if (unsaved || !hadIt) new.applySettings(settings)
+        }
+        say(if (nam) "Installed" else "Removed")
     }
 
     fun startOriginal() = switch("Going back to IK's firmware") {
@@ -476,23 +616,28 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         changeOver(on, pedal)
         pedal.applySettings(ampSettings())
         putCapturesBack()
+        removeOthers(pedal)
+        _scene.value = null
+        if (sound) pedal.setSound(true)
+    }
+
+    /** Takes out what the phone doesn't remember putting in. */
+    private suspend fun removeOthers(pedal: NamClient) {
         val status = pedal.status.value
         val empty = (0..1).filter { status.slots[it].name != null && stored(key("slot$it")) == null }
         for (slot in empty) pedal.remove(slot)
         for (slot in 0..1) if (status.slots[slot].cabinet != null && stored(key("cabinet$slot")) == null) pedal.removeCabinet(slot)
         if (empty.isNotEmpty()) matchLevels(pedal)
-        _scene.value = null
-        if (sound) pedal.setSound(true)
     }
 
     private fun changeOver(stomp: Boolean, pedal: NamClient) {
-        val amps = asText(pedal.status.value.settings.filterKeys { it in AMP_SETTINGS })
+        val amps = asText(pedal.status.value.settings.filterKeys { it in AMP_SETTINGS || NamSettings.isEffect(it) })
         namPreferences.edit().putString(key("amps"), amps).putBoolean("stomp", stomp).apply()
         _stomp.value = stomp
         _levelsMatched.value = namPreferences.getBoolean(key("matched"), false)
     }
 
-    /** Level, drive, bass, mid, treble and light as they were when it was changed over. */
+    /** Level, drive, bass, mid, treble, light and effects as they were when it was changed over. */
     private fun ampSettings(): Map<Int, Int> = AMP_SETTINGS.associateWith { 0 } +
         mapOf(NamSettings.light(0) to if (_stomp.value) NamSettings.BLUE else NamSettings.GREEN, NamSettings.light(1) to NamSettings.RED) +
         settingsIn(namPreferences.getString(key("amps"), null))
@@ -731,6 +876,32 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
 
     fun stopFindingGain() {
         gainSearch?.cancel()
+    }
+
+    private val _findingGate = MutableStateFlow<Float?>(null)
+
+    /** Like [findingGain], for the noise the gate shuts out. */
+    val findingGate: StateFlow<Float?> = _findingGate.asStateFlow()
+    private var gateSearch: Job? = null
+
+    fun findGate(slot: Int) {
+        val pedal = namClient.value ?: return
+        if (gateSearch?.isActive == true) return
+        _findingGate.value = 0f
+        gateSearch = pedalScope.launch {
+            try {
+                pedal.findGate(slot) { _findingGate.value = it }
+                delay(1200)
+            } catch (e: IOException) {
+                report(e)
+            } finally {
+                _findingGate.value = null
+            }
+        }
+    }
+
+    fun stopFindingGate() {
+        gateSearch?.cancel()
     }
 
     fun resetInputGain() = actNam {

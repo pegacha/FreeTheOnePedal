@@ -28,7 +28,7 @@ The pedal depends on IK's desktop software. If that ever goes away, the pedal sh
 **With the custom NAM-enabled firmware**
 - Load NAM captures (A2-Lite, the kind the pedal can run) and cabinet IRs, from files or straight from [TONE3000](https://www.tone3000.com).
 - Two captures on the pedal: switch between them, play both in stereo, or have the footswitch turn one on and off.
-- Gate, compressor, boost, phaser, 10-band EQ, doubler, chorus, delay, reverb, and a drop tuning of up to 12 semitones.
+- Gate, compressor, boost, phaser, 10-band EQ, doubler, chorus, delay and reverb for each capture, and a drop tuning of up to 12 semitones.
 - Scenes, level matching, automatic input gain and LED colours.
 
 **With either, or no pedal at all**
@@ -41,8 +41,8 @@ The pedal depends on IK's desktop software. If that ever goes away, the pedal sh
 - **It comes with no warranty.** Writing presets or firmware to a pedal is at your own risk, and IK Multimedia
   doesn't support it. **Make a backup first**: Pedal → Back up.
 - Trying the NAM firmware writes nothing: it runs from the pedal's memory, and unplugging the pedal brings IK's
-  back. Installing it for good takes a computer, see
-  [the wiki](https://github.com/pegacha/FreeTheOnePedal/wiki/Installing-NAM-for-good).
+  back. Installing it for good writes to the pedal's flash; read
+  [the wiki](https://github.com/pegacha/FreeTheOnePedal/wiki/Installing-NAM-for-good) first.
 - It has been tried on one pedal and one phone so far. The Mid knob, boost, phaser, chorus and delay pass their
   tests on a computer but **haven't been heard on a pedal yet**.
 - IK's firmware, app and presets aren't included, and neither is anyone's capture.

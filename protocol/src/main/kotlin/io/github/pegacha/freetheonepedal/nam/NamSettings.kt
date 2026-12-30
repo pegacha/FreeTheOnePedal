@@ -23,6 +23,9 @@ class NamSetting(
     fun toWire(value: Float): Int = (range.round(value) * if (tenths) 10 else 1).roundToInt()
     fun fromWire(value: Int): Float = if (tenths) value / 10f else value.toFloat()
 
+    /** The same for the other capture. */
+    internal fun withId(id: Int) = NamSetting(id, range.label, range.min, range.max, range.unit, tenths, default, backwards)
+
     /** How far a knob for it is turned up, from 0 to 1. */
     fun position(value: Float): Float = ((value - range.min) / (range.max - range.min)).coerceIn(0f, 1f).let { if (backwards) 1 - it else it }
     fun at(position: Float): Float = range.round(range.min + (range.max - range.min) * (if (backwards) 1 - position else position))
@@ -37,6 +40,7 @@ object NamSettings {
     /** Raises everything the pedal puts out, which is otherwise 18 dB below what it can. */
     val output = NamSetting(0x03, "Output", 0f, Loudest.MOST, "dB", tenths = true)
     const val EQ_POSITION = 0x41
+    const val GATE = 0x20
     const val CABINET = 0x58
     val cabinetLevels = listOf(0x5A, 0x5B)
     /** Semitones down. The pedal only does it with one capture playing. */
@@ -61,6 +65,7 @@ object NamSettings {
     const val RED = 0
     const val BLUE = 6
     const val TUNER = 0x60
+    val gateThreshold = NamSetting(0x21, "Threshold", -90f, -20f, "dB", default = -60f)
     val tunerReference = NamSetting(0x61, "Reference", 415f, 465f, "Hz")
 
     /** Not every firmware has it. */
@@ -68,6 +73,29 @@ object NamSettings {
 
     /** What was added later, and is off or in the middle in a scene that doesn't mention it. */
     val added: Set<Int> get() = single + DROP + mid(0) + mid(1)
+
+    /** Each capture has its own of these. With both playing, the pedal uses those of A. */
+    fun isEffect(id: Int): Boolean = base(id).let { it in 0x20..0x51 || it in DOUBLER..0x8C }
+
+    /** Where B has its own of what A has at [id]. */
+    fun twin(id: Int): Int = id + if (id < CABINET) 0x70 else 0x60
+
+    /** What A has at the same place, for a setting of B's effects. */
+    fun base(id: Int): Int = when (id) {
+        in 0x90..0xC1 -> id - 0x70
+        in 0xC8..0xEC -> id - 0x60
+        else -> id
+    }
+
+    /** From when both captures shared their effects: B gets what there was. */
+    fun forBoth(settings: Map<Int, Int>): Map<Int, Int> =
+        settings.filterKeys { isEffect(it) && base(it) == it }.mapKeys { twin(it.key) } + settings
+
+    /** Those of a capture. An older firmware, that only [knows] one set, uses it for both. */
+    fun effects(slot: Int, knows: Set<Int>): List<NamEffect> = effects.map { effect ->
+        if (slot == 0 || !isEffect(effect.switch) || twin(effect.switch) !in knows) effect
+        else NamEffect(effect.name, twin(effect.switch), effect.settings.map { it.withId(twin(it.id)) })
+    }
 
     /** The first of a capture's own settings. */
     fun level(slot: Int): NamSetting = amp(slot).first()
@@ -85,8 +113,8 @@ object NamSettings {
 
     val effects = listOf(
         NamEffect(
-            "Gate", 0x20,
-            listOf(NamSetting(0x21, "Threshold", -90f, -20f, "dB", default = -60f), NamSetting(0x22, "Depth", -80f, -6f, "dB", default = -40f, backwards = true)),
+            "Gate", GATE,
+            listOf(gateThreshold, NamSetting(0x22, "Depth", -80f, -6f, "dB", default = -40f, backwards = true)),
         ),
         NamEffect(
             "Comp", 0x28,

@@ -5,6 +5,7 @@ import io.github.pegacha.freetheonepedal.protocol.PedalLink
 import io.github.pegacha.freetheonepedal.protocol.Phase
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,10 @@ data class NamStatus(
     val inputGain: Int? = null,
     /** Whether the firmware was started by the pedal itself, not by an app. */
     val installed: Boolean = false,
+    /** Its knobs do what they do in IK's firmware; before, the left one was the gain. */
+    val knobsAsIk: Boolean = true,
+    /** Checksums of the parts of the pedal's flash that tell what is installed; empty if the firmware can't say. */
+    val flash: Map<Int, Int> = emptyMap(),
 ) {
     val ready: Boolean get() = phase == Phase.READY
     val mode: NamMode? get() = NamMode.entries.firstOrNull { it.wire == settings[NamSettings.MODE] }
@@ -125,7 +130,8 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
             ask("!sBTS") { it.startsWith("SEL ") }
             ask("!sULS", ::isLastSlot)
             ask("!Q") { it.startsWith("CODEC ") }
-            ask("!sPRM!sCTS!sMT1") { it.startsWith("PRM ") }
+            // Older firmware doesn't answer the first three.
+            ask("!JM000!JMfc0!JMfd0!sPRM!sCTS!sMT1") { it.startsWith("PRM ") }
             _status.update { it.copy(phase = Phase.READY) }
         } catch (e: Throwable) {
             disconnect()
@@ -243,7 +249,7 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
 
     /** What isn't known to this firmware is left out; the mode is for [setMode], once the captures are in. */
     suspend fun applySettings(settings: Map<Int, Int>) {
-        for ((id, value) in settings) {
+        for ((id, value) in NamSettings.forBoth(settings)) {
             val now = sceneSettings()[id] ?: continue
             if (id != NamSettings.MODE && now != value) change(id, value)
         }
@@ -280,6 +286,40 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
             if (gain != current) withContext(NonCancellable) { setInputGain(gain) }
             if (!clipped || gain == INPUT_GAINS.first) return gain
             delay(300)
+        }
+    }
+
+    /**
+     * Listens to about five seconds of nobody playing and sets the gate of [slot] to shut that out, and on. Starts
+     * again after a note. [onProgress] goes up to 1. Returns the threshold.
+     */
+    suspend fun findGate(slot: Int, onProgress: (Float) -> Unit): Int {
+        val threshold = NamSettings.effects(slot, _status.value.settings.keys).first { NamSettings.base(it.switch) == NamSettings.GATE }
+            .let { gate -> gate.switch to gate.settings.first { NamSettings.base(it.id) == NamSettings.gateThreshold.id } }
+        while (true) {
+            val heard = mutableListOf<Float>()
+            var count = 0
+            onProgress(0f)
+            lines.first { line ->
+                if (line.startsWith("MTR ")) {
+                    // The hand has just left the strings.
+                    if (++count > NOISE_SKIPPED) heard += level(field(line, "in"))
+                    onProgress(count / (NOISE_SKIPPED + NOISE_ENOUGH + 1f))
+                }
+                heard.size >= NOISE_ENOUGH
+            }
+            heard.sort()
+            // Without the odd click.
+            val noise = heard[heard.size * 95 / 100]
+            if (noise - heard[heard.size / 2] > NOISE_STEADY) continue
+            val (switch, setting) = threshold
+            val value = setting.range.round((ceil(noise) + GATE_CLOSES_BELOW + GATE_MARGIN).coerceIn(setting.range.min, setting.range.max))
+            withContext(NonCancellable) {
+                setValue(setting.id, setting.toWire(value))
+                setValue(switch, 1)
+            }
+            onProgress(1f)
+            return value.toInt()
         }
     }
 
@@ -428,9 +468,15 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
             "SEL" -> _status.update { it.copy(installed = field(line, "pedal") == "1") }
             "CTL" -> {
                 val tenths = field(line, "vol")?.substringBefore("dB")?.toIntOrNull() ?: return
-                _status.update { it.copy(volume = if (tenths <= -600) null else tenths / 10f) }
+                _status.update { it.copy(volume = if (tenths <= -600) null else tenths / 10f, knobsAsIk = field(line, "drive") == null) }
             }
             "A2SLOT", "IRSLOT" -> applySlot(line)
+            "FLM" -> {
+                val words = line.trim().split(' ')
+                val first = words.getOrNull(1)?.toIntOrNull(16) ?: return
+                val sums = words.drop(2).mapNotNull { it.toLongOrNull(16)?.toInt() }
+                _status.update { it.copy(flash = it.flash + sums.mapIndexed { index, sum -> first + index to sum }) }
+            }
         }
     }
 
@@ -486,6 +532,15 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
         private const val INPUT_PLAYING = -45f
         private const val INPUT_CLIPPING = -0.5f
         private const val INPUT_ENOUGH = 100
+
+        /** In meter readings, of 50 ms. */
+        private const val NOISE_SKIPPED = 20
+        private const val NOISE_ENOUGH = 80
+        /** Noise stays about as loud, in dB; notes don't. */
+        private const val NOISE_STEADY = 12f
+        /** The gate opens at its threshold but only closes this much lower. */
+        private const val GATE_CLOSES_BELOW = 6f
+        private const val GATE_MARGIN = 2f
 
         /** What can change without making what the loudest peaks were worthless: both captures count as one. */
         private val SAME_SOUND = setOf(NamSettings.output.id, NamSettings.MODE, NamSettings.BYPASS, NamSettings.TUNER, NamSettings.tunerReference.id)

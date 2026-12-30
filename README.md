@@ -43,8 +43,7 @@ The pedal depends on IK's desktop software. If that ever goes away, the pedal sh
 - Trying the NAM firmware writes nothing: it runs from the pedal's memory, and unplugging the pedal brings IK's
   back. Installing it for good writes to the pedal's flash; read
   [the wiki](https://github.com/pegacha/FreeTheOnePedal/wiki/Installing-NAM-for-good) first.
-- It has been tried on one pedal and one phone so far. The Mid knob, boost, phaser, chorus and delay pass their
-  tests on a computer but **haven't been heard on a pedal yet**.
+- It has been tried on one pedal and one phone so far.
 - IK's firmware, app and presets aren't included, and neither is anyone's capture.
 
 ## Getting started

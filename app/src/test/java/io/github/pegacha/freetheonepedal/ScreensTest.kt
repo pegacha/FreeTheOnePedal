@@ -101,6 +101,17 @@ class ScreensTest {
     }
 
     @Test
+    fun `credits everyone`() {
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onNodeWithText("About").performClick()
+        compose.onNodeWithText("Credits").performClick()
+        compose.onNodeWithText("stands on other people's work", substring = true).assertIsDisplayed()
+        picture("51-credits")
+        val text = ApplicationProvider.getApplicationContext<Application>().assets.open("credits.txt").use { it.readBytes().decodeToString() }
+        for (part in listOf("johnborillo", "Greg Smith", "Steven Atkinson", "BSD 3 Clause", "Apache License", "Permission is hereby granted")) assertTrue(part, part in text)
+    }
+
+    @Test
     fun `without the pedal`() {
         compose.onNodeWithText("Connect the pedal").assertIsDisplayed()
         val content = File("../protocol/src/test/resources/a2_example.nam")

@@ -51,8 +51,9 @@ The pedal depends on IK's desktop software. If that ever goes away, the pedal sh
 
 You need a TONEX ONE, an Android 8 or newer phone with USB OTG, and a USB data cable between them.
 
-There's no download yet, so [build the app](#building). Then plug the pedal into the phone, open the app and
-tap **Connect the pedal**.
+Download the APK from the [latest release](https://github.com/pegacha/FreeTheOnePedal/releases/latest) and open it on
+the phone, which asks you to allow installing apps from there. Then plug the pedal into the phone, open the app and tap
+**Connect the pedal**.
 
 The **[wiki](https://github.com/pegacha/FreeTheOnePedal/wiki)** has the instructions, what the footswitch and knobs do,
 and what is known about the pedal itself.

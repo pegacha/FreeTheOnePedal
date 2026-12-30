@@ -10,6 +10,28 @@ val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
+/** The credits and licences, for the app to show. */
+abstract class CopyCredits : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = folder.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        out.resolve("credits.txt").writeText(texts.files.joinToString("\n\n\n") { it.readText().trim() })
+    }
+}
+
+val copyCredits = tasks.register<CopyCredits>("copyCredits") {
+    texts.from(listOf("NOTICE.md", "LICENSE", "LICENSES/MIT.txt", "LICENSES/BSD-3-Clause-NXP.txt", "LICENSES/Apache-2.0.txt").map(rootProject::file))
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyCredits, CopyCredits::folder) }
+}
+
 android {
     namespace = "io.github.pegacha.freetheonepedal"
     compileSdk {
@@ -21,8 +43,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Raise both with every build given to a phone.
-        versionCode = 29
-        versionName = "0.16.0"
+        versionCode = 30
+        versionName = "0.17.0"
     }
 
     signingConfigs {

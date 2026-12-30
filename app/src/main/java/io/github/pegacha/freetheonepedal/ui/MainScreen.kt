@@ -161,6 +161,7 @@ fun MainScreen(viewModel: MainViewModel) {
 private fun HeaderActions(firmware: String?, leave: String, onTuner: () -> Unit, onAppearance: () -> Unit, onSignOut: (() -> Unit)?, onDemo: (() -> Unit)?, onLeave: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var credits by remember { mutableStateOf(false) }
     IconButton(onClick = onTuner) { Icon(painterResource(R.drawable.ic_tuner), "Tuner", Modifier.size(24.dp)) }
     Box {
         IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_menu), "Menu", Modifier.size(24.dp)) }
@@ -191,8 +192,15 @@ private fun HeaderActions(firmware: String?, leave: String, onTuner: () -> Unit,
                 }
             },
             confirmButton = { TextButton(onClick = { about = false }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    about = false
+                    credits = true
+                }) { Text("Credits") }
+            },
         )
     }
+    if (credits) CreditsDialog { credits = false }
 }
 
 /** What there is to do without the pedal, above the captures. */

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TONEX ONE: 1963:00D1, in decimal. -->
+    <usb-device vendor-id="6499" product-id="209" />
+    <!-- The same pedal with the NAM firmware, CAFE:4007, and its chip's loader in between, 1FC9:0135. -->
+    <usb-device vendor-id="51966" product-id="16391" />
+    <usb-device vendor-id="8137" product-id="309" />
+</resources>

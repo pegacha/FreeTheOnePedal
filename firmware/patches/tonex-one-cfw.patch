@@ -1,0 +1,2600 @@
+diff --git a/app/core/src/params.rs b/app/core/src/params.rs
+index a6fb8ae..44c4f41 100644
+--- a/app/core/src/params.rs
++++ b/app/core/src/params.rs
+@@ -23,10 +23,12 @@ pub static PARAMS: &[Param] = &[
+     p(0x11, "a_drive", -240, 240, 0, true),
+     p(0x12, "a_bass", -120, 120, 0, true),
+     p(0x13, "a_treble", -120, 120, 0, true),
++    p(0x14, "a_mid", -120, 120, 0, true),
+     p(0x18, "b_level", -240, 240, 0, true),
+     p(0x19, "b_drive", -240, 240, 0, true),
+     p(0x1A, "b_bass", -120, 120, 0, true),
+     p(0x1B, "b_treble", -120, 120, 0, true),
++    p(0x1C, "b_mid", -120, 120, 0, true),
+     p(0x20, "gate_on", 0, 1, 0, false),
+     p(0x21, "gate_threshold", -90, -20, -60, false),
+     p(0x22, "gate_range", -80, -6, -40, false),
+@@ -63,6 +65,33 @@ pub static PARAMS: &[Param] = &[
+     p(0x59, "ir_mix", 0, 100, 100, false),
+     p(0x5A, "ir_a_level", -240, 120, 0, true),
+     p(0x5B, "ir_b_level", -240, 120, 0, true),
++    p(0x60, "tuner", 0, 2, 0, false),
++    p(0x61, "tuner_ref", 415, 465, 440, false),
++    p(0x62, "drop", 0, 12, 0, false),
++    p(0x63, "foot_stomp", 0, 1, 0, false),
++    p(0x64, "input_gain", -6, 27, 0, false),
++    p(0x65, "colour_a", 0, 20, 3, false),
++    p(0x66, "colour_b", 0, 20, 0, false),
++    p(0x68, "dbl_on", 0, 1, 0, false),
++    p(0x69, "dbl_tight", 0, 100, 50, false),
++    p(0x6A, "dbl_width", 0, 100, 0, false),
++    p(0x6B, "dbl_level", 0, 100, 100, false),
++    p(0x70, "boost_on", 0, 1, 0, false),
++    p(0x71, "boost_level", 0, 240, 60, true),
++    p(0x72, "boost_mid", 0, 120, 60, true),
++    p(0x78, "phaser_on", 0, 1, 0, false),
++    p(0x79, "phaser_rate", 1, 80, 5, false),
++    p(0x7A, "phaser_depth", 0, 100, 80, false),
++    p(0x7B, "phaser_feedback", 0, 100, 40, false),
++    p(0x80, "chorus_on", 0, 1, 0, false),
++    p(0x81, "chorus_rate", 1, 50, 8, false),
++    p(0x82, "chorus_depth", 0, 100, 60, false),
++    p(0x83, "chorus_mix", 0, 100, 60, false),
++    p(0x88, "delay_on", 0, 1, 0, false),
++    p(0x89, "delay_time", 20, 1000, 350, false),
++    p(0x8A, "delay_repeats", 0, 95, 35, false),
++    p(0x8B, "delay_mix", 0, 100, 35, false),
++    p(0x8C, "delay_tone", 0, 100, 50, false),
+ ];
+ 
+ pub fn by_id(id: u8) -> Option<&'static Param> {
+diff --git a/deskkit/pedal_settings.py b/deskkit/pedal_settings.py
+index bbc6ff1..30f18f9 100644
+--- a/deskkit/pedal_settings.py
++++ b/deskkit/pedal_settings.py
+@@ -13,8 +13,8 @@ import zlib
+ # ---- registry (fw/dsp/pedal_params.h): id -> (name, min, max, default); values int16
+ PARAMS = {
+     0x01: ('mode', 1, 3, 3), 0x02: ('bypass', 0, 1, 0), 0x03: ('out_level', 0, 180, 0),
+-    0x10: ('a_level', -240, 240, 0), 0x11: ('a_drive', -240, 240, 0), 0x12: ('a_bass', -120, 120, 0), 0x13: ('a_treble', -120, 120, 0),
+-    0x18: ('b_level', -240, 240, 0), 0x19: ('b_drive', -240, 240, 0), 0x1A: ('b_bass', -120, 120, 0), 0x1B: ('b_treble', -120, 120, 0),
++    0x10: ('a_level', -240, 240, 0), 0x11: ('a_drive', -240, 240, 0), 0x12: ('a_bass', -120, 120, 0), 0x13: ('a_treble', -120, 120, 0), 0x14: ('a_mid', -120, 120, 0),
++    0x18: ('b_level', -240, 240, 0), 0x19: ('b_drive', -240, 240, 0), 0x1A: ('b_bass', -120, 120, 0), 0x1B: ('b_treble', -120, 120, 0), 0x1C: ('b_mid', -120, 120, 0),
+     0x20: ('gate_on', 0, 1, 0), 0x21: ('gate_threshold', -90, -20, -60), 0x22: ('gate_range', -80, -6, -40),
+     0x28: ('comp_on', 0, 1, 0), 0x29: ('comp_threshold', -60, 0, -24), 0x2A: ('comp_ratio', 1, 20, 4), 0x2B: ('comp_makeup', 0, 24, 0),
+     0x30: ('rev_on', 0, 1, 0), 0x31: ('rev_mix', -40, 0, -12), 0x32: ('rev_decay', 2, 100, 18), 0x33: ('rev_tone', 1, 20, 6),
+@@ -28,6 +28,26 @@ PARAMS = {
+     0x50: ('eq_8k', -120, 120, 0), 0x51: ('eq_16k', -120, 120, 0),
+     # cab IRs (fw/dsp/ir_conv.h): mix in % wet, levels in 0.1 dB; the IR data is in the bank's IR block
+     0x58: ('ir_on', 0, 1, 0), 0x59: ('ir_mix', 0, 100, 100), 0x5A: ('ir_a_level', -240, 120, 0), 0x5B: ('ir_b_level', -240, 120, 0),
++    # tuner (fw/dsp/tuner.h): 0 off, 1 muted, 2 the sound passes; A4 in Hz. Never saved.
++    0x60: ('tuner', 0, 2, 0), 0x61: ('tuner_ref', 415, 465, 440),
++    # drop tuning (fw/dsp/drop.h): semitones down, one amp at a time
++    0x62: ('drop', 0, 12, 0),
++    # a footswitch tap: 0 A or B, 1 on or off
++    0x63: ('foot_stomp', 0, 1, 0),
++    # the codec's own input gain, dB in steps of 3
++    0x64: ('input_gain', -6, 27, 0),
++    # LED colours of amp A (and stereo) and amp B, 20 = off
++    0x65: ('colour_a', 0, 20, 3),
++    0x66: ('colour_b', 0, 20, 0),
++    # doubler, one amp at a time
++    0x68: ('dbl_on', 0, 1, 0),
++    0x69: ('dbl_tight', 0, 100, 50),
++    0x6A: ('dbl_width', 0, 100, 0),
++    0x6B: ('dbl_level', 0, 100, 100),
++    0x70: ('boost_on', 0, 1, 0), 0x71: ('boost_level', 0, 240, 60), 0x72: ('boost_mid', 0, 120, 60),
++    0x78: ('phaser_on', 0, 1, 0), 0x79: ('phaser_rate', 1, 80, 5), 0x7A: ('phaser_depth', 0, 100, 80), 0x7B: ('phaser_feedback', 0, 100, 40),
++    0x80: ('chorus_on', 0, 1, 0), 0x81: ('chorus_rate', 1, 50, 8), 0x82: ('chorus_depth', 0, 100, 60), 0x83: ('chorus_mix', 0, 100, 60),
++    0x88: ('delay_on', 0, 1, 0), 0x89: ('delay_time', 20, 1000, 350), 0x8A: ('delay_repeats', 0, 95, 35), 0x8B: ('delay_mix', 0, 100, 35), 0x8C: ('delay_tone', 0, 100, 50),
+ }
+ EQ_BANDS = tuple(range(0x48, 0x52))
+ BY_NAME = {v[0]: k for k, v in PARAMS.items()}
+diff --git a/docs/GESTURES.md b/docs/GESTURES.md
+index 3a2b5b6..eb9a3b9 100644
+--- a/docs/GESTURES.md
++++ b/docs/GESTURES.md
+@@ -13,7 +13,7 @@ The pedal has **two amps**, A and B, and **three modes**:
+ |---|---|---|
+ | **A** | amp A in both ears | green |
+ | **B** | amp B in both ears | red |
+-| **Stereo** | amp A left, amp B right | blue |
++| **Stereo** | amp A left, amp B right | as amp A |
+ 
+ The four knobs work on one of **two layers**:
+ 
+@@ -28,14 +28,15 @@ Tap **ALT** to move between layers. Details below.
+ 
+ | Do this | What happens | You see |
+ |---|---|---|
+-| **Tap** | Next mode: A → B → Stereo → A (skips a mode whose capture isn't loaded). Also leaves bypass and returns to the normal layer. | knob LEDs change colour |
++| **Tap** | The other capture, A or B. As a **stomp** (setting 0x63): sound on / off, like ALT + tap. Stereo is chosen in the editor. | knob LEDs change colour, or go dark |
+ | **ALT + tap** (hold ALT, tap the footswitch, under 2 s) | **Bypass** on / off: clean guitar, same level and latency | all LEDs dark while bypassed |
+ | **ALT + footswitch, both held 2 s** | **Save settings** (see "What gets saved") | 3 **green** flashes = saved, 3 **red** = failed |
+-| **Hold 5 s** (footswitch alone) | Switch to **ToneX** until the next power-up (then it's NAM again) | ALT LED blinks white from 1 s as a warning |
++| **Hold 3 s** (footswitch alone) | **Tuner**, muted. ALT: mute / sound passes. Tap: leave | ALT LED pink. Middle knob green = in tune, left red = flat, right red = sharp |
++| **Hold 8 s** (footswitch alone) | Switch to **ToneX** until the next power-up (then it's NAM again) | ALT LED blinks white from 5 s as a warning |
+ | **Hold while plugging in USB** | **Recovery**: the chip's built-in loader starts, whatever is in flash | no lights |
+ 
+ - Holding ALT + footswitch but letting go before 2 s (or releasing ALT early) does **nothing**: no bypass, no save.
+-- The 5 s ToneX hold never happens while ALT is pressed.
++- The 8 s ToneX hold never happens while ALT is pressed.
+ 
+ ---
+ 
+@@ -119,7 +120,7 @@ bypassed; the volume fades in briefly.
+ 
+ | You see | Means |
+ |---|---|
+-| Knob LEDs **green / red / blue** | mode A / B / Stereo |
++| Knob LEDs **green / red** (or the colours set in the app) | mode A and Stereo / B |
+ | Knob LEDs **blinking** green or red, ALT LED in that colour | amp A / amp B layer |
+ | All **dark** | bypass |
+ | ALT LED **blinking white** | footswitch held: ToneX at 5 s |
+diff --git a/fw/dsp/bank_write.h b/fw/dsp/bank_write.h
+new file mode 100644
+index 0000000..7a5dcf2
+--- /dev/null
++++ b/fw/dsp/bank_write.h
+@@ -0,0 +1,142 @@
++/* Writes what is loaded, both captures and both cab IRs, as a capture bank (a2_bank.h) with its IR
++ * block (ir_store.h), so the pedal itself can keep it. Pure C; tools/tests/test_bank_write.py cuts the
++ * power at every stage. The settings area behind it (PS_BANK_OFFSET) is never touched here.
++ *
++ * The bank only holds what is loaded: levels, mode and so on are in the settings record, so that a
++ * change of those never rewrites the bank. The first page, with the header, goes last: a power cut on
++ * the way leaves a bank without a header, which counts as empty, never as a half one. */
++#ifndef TONEX_BANK_WRITE_H
++#define TONEX_BANK_WRITE_H
++#include "a2_bank.h"
++#include "ir_store.h"
++#include "pedal_settings.h"
++
++#define BW_PAGE 256u
++typedef struct { uint32_t off, len; const uint8_t *p; } bw_piece;
++typedef struct {
++  bw_piece piece[20];
++  unsigned pieces;
++  uint32_t bank_crc, count, mode;
++  uint8_t head[A2_BANK_HDR], before[NAM_A2_SLOTS][4u + A2_META_BYTES], after[NAM_A2_SLOTS][8];
++  uint8_t ir_head[IR_BLOCK_HDR], ir_before[IR_SLOTS][8u + IR_HDR], ir_after[IR_SLOTS][4];
++  uint8_t page[BW_PAGE];
++} bw_image;
++enum { BW_OK = 0, BW_SAME, BW_DAMAGED, BW_ERASE, BW_PROGRAM, BW_VERIFY };
++
++static inline uint32_t bw_crc(uint32_t crc, const uint8_t *p, uint32_t n) {
++  while (n--) crc = a2_crc_byte(crc, *p++);
++  return crc;
++}
++static inline void bw_add(bw_image *w, uint32_t *off, const uint8_t *p, uint32_t len) {
++  w->piece[w->pieces++] = (bw_piece){*off, len, p};
++  *off += len;
++}
++static inline void bw_metadata(const a2_metadata *m, uint8_t p[A2_META_BYTES]) {
++  memset(p, 0, A2_META_BYTES);
++  p[0] = 1; p[1] = m->flags; p[2] = (m->flags & 8u) ? m->balance : 0u;
++  if (m->flags & 1u) memcpy(p + 4, m->name, strnlen(m->name, 32));
++  if (m->flags & 2u) memcpy(p + 36, m->sha, 32);
++  if (m->flags & 4u) {
++    float v = (float)m->loudness_milli / 1000.0f;
++    if ((int32_t)(v * 1000.0f) != m->loudness_milli)      /* reading it cuts it off: half a step out */
++      v = ((float)m->loudness_milli + (m->loudness_milli < 0 ? -0.5f : 0.5f)) / 1000.0f;
++    memcpy(p + 68, &v, 4);
++  }
++}
++/* False if what is loaded isn't what was once received. The image refers to both stores. */
++static inline bool bw_build(bw_image *w, const a2_upload_store *s, const ir_store *irs) {
++  memset(w, 0, sizeof *w);
++  unsigned have = 0;
++  uint32_t off = 0;
++  bw_add(w, &off, w->head, A2_BANK_HDR);
++  for (unsigned k = 0; k < NAM_A2_SLOTS; k++) {
++    const a2_slot *slot = &s->slots[k];
++    if (!slot->valid) continue;
++    const uint8_t *weights = (const uint8_t *)slot->weights;
++    if (a2_crc_buf(weights, A2_UPLOAD_BYTES) != slot->crc) return false;
++    w->before[k][0] = (uint8_t)k;
++    bw_metadata(&slot->meta, w->before[k] + 4);
++    ps_put32(w->after[k], slot->crc);
++    uint32_t crc = bw_crc(0xffffffffu, w->before[k], sizeof w->before[k]);
++    crc = bw_crc(crc, weights, A2_UPLOAD_BYTES);
++    ps_put32(w->after[k] + 4, bw_crc(crc, w->after[k], 4) ^ 0xffffffffu);
++    bw_add(w, &off, w->before[k], sizeof w->before[k]);
++    bw_add(w, &off, weights, A2_UPLOAD_BYTES);
++    bw_add(w, &off, w->after[k], sizeof w->after[k]);
++    have |= 1u << k; w->count++;
++  }
++  w->mode = (have & 1u) ? 1u : have;
++  ps_put32(w->head, A2_BANK_MAGIC); ps_put32(w->head + 4, 1u); ps_put32(w->head + 8, A2_BANK_HDR);
++  ps_put32(w->head + 12, A2_BANK_ENTRY); ps_put32(w->head + 16, w->count); ps_put32(w->head + 20, w->mode);
++  w->bank_crc = a2_crc_buf(w->head, 60);
++  ps_put32(w->head + 60, w->bank_crc);
++
++  uint32_t count = 0;
++  off = IR_BLOCK_OFFSET + IR_BLOCK_HDR;
++  for (unsigned k = 0; k < IR_SLOTS; k++) {
++    const ir_slot *slot = &irs->slots[k];
++    if (!slot->valid) continue;
++    const uint32_t bytes = 4u * slot->info.taps, len = IR_HDR + bytes * slot->info.channels;
++    uint8_t *b = w->ir_before[k];
++    b[0] = (uint8_t)k; ps_put32(b + 4, len);
++    ps_put32(b + 8, IR_MAGIC); b[12] = slot->info.channels;
++    b[14] = (uint8_t)slot->info.taps; b[15] = (uint8_t)(slot->info.taps >> 8);
++    memcpy(b + 16, slot->info.name, strnlen(slot->info.name, 32));
++    uint32_t payload = bw_crc(0xffffffffu, b + 8, IR_HDR), entry = bw_crc(0xffffffffu, b, sizeof w->ir_before[k]);
++    bw_add(w, &off, b, sizeof w->ir_before[k]);
++    for (unsigned c = 0; c < slot->info.channels; c++) {
++      const uint8_t *h = (const uint8_t *)slot->h[c];
++      payload = bw_crc(payload, h, bytes); entry = bw_crc(entry, h, bytes);
++      bw_add(w, &off, h, bytes);
++    }
++    if ((payload ^ 0xffffffffu) != slot->crc) return false;
++    ps_put32(w->ir_after[k], entry ^ 0xffffffffu);
++    bw_add(w, &off, w->ir_after[k], 4);
++    count++;
++  }
++  if (count) {
++    ps_put32(w->ir_head, IR_BLOCK_MAGIC); ps_put32(w->ir_head + 4, 1u); ps_put32(w->ir_head + 8, count);
++    ps_put32(w->ir_head + 12, w->bank_crc); ps_put32(w->ir_head + 16, off - IR_BLOCK_OFFSET - IR_BLOCK_HDR);
++    ps_put32(w->ir_head + 28, ir_crc_buf(w->ir_head, 28));
++    off = IR_BLOCK_OFFSET;
++    bw_add(w, &off, w->ir_head, IR_BLOCK_HDR);
++  }
++  return true;
++}
++/* Fills w->page with what belongs at `off`; erased where nothing does. */
++static inline const uint8_t *bw_page(bw_image *w, uint32_t off) {
++  memset(w->page, 0xFF, BW_PAGE);
++  for (unsigned i = 0; i < w->pieces; i++) {
++    const bw_piece *p = &w->piece[i];
++    uint32_t from = p->off > off ? p->off : off, to = p->off + p->len < off + BW_PAGE ? p->off + p->len : off + BW_PAGE;
++    if (from < to) memcpy(w->page + (from - off), p->p + (from - p->off), to - from);
++  }
++  return w->page;
++}
++static inline bool bw_same(bw_image *w, const uint8_t *area, uint32_t off, uint32_t end) {
++  for (; off < end; off += BW_PAGE) if (memcmp(area + off, bw_page(w, off), BW_PAGE)) return false;
++  return true;
++}
++/* Everything in the sector but its first page. */
++static inline int bw_sector(const ps_flash *f, bw_image *w, uint32_t sector) {
++  if (!ps_blank(f->area + sector, PS_SECTOR) && (!f->erase(f->ctx, sector) || !ps_blank(f->area + sector, PS_SECTOR))) return BW_ERASE;
++  for (uint32_t off = sector + BW_PAGE; off < sector + PS_SECTOR; off += BW_PAGE)
++    if (!ps_blank(bw_page(w, off), BW_PAGE) && !f->program(f->ctx, off, w->page, BW_PAGE)) return BW_PROGRAM;
++  return BW_OK;
++}
++static inline int bw_first_page(const ps_flash *f, bw_image *w, uint32_t sector) {
++  return ps_blank(bw_page(w, sector), BW_PAGE) || f->program(f->ctx, sector, w->page, BW_PAGE) ? BW_OK : BW_PROGRAM;
++}
++static inline int bw_save(const ps_flash *f, bw_image *w) {
++  if (bw_same(w, f->area, 0, PS_BANK_OFFSET)) return BW_SAME;
++  int r = bw_sector(f, w, 0);                             /* from here on there is no header */
++  if (r) return r;
++  for (uint32_t sector = PS_SECTOR; sector < PS_BANK_OFFSET; sector += PS_SECTOR) {
++    if (bw_same(w, f->area, sector, sector + PS_SECTOR)) continue;
++    if ((r = bw_sector(f, w, sector)) || (r = bw_first_page(f, w, sector))) return r;
++  }
++  if (!bw_same(w, f->area, BW_PAGE, PS_BANK_OFFSET)) return BW_VERIFY;
++  if ((r = bw_first_page(f, w, 0))) return r;
++  return bw_same(w, f->area, 0, PS_BANK_OFFSET) ? BW_OK : BW_VERIFY;
++}
++#endif
+diff --git a/fw/dsp/doubler.h b/fw/dsp/doubler.h
+new file mode 100644
+index 0000000..a938439
+--- /dev/null
++++ b/fw/dsp/doubler.h
+@@ -0,0 +1,95 @@
++/* Doubler (2026-12-29): one amp made to sound like two takes, one on each side.
++ *
++ * The second take is the amp's own sound, read back a little later. How much later never stays put: it glides
++ * all the time, which also puts it a few cents out of tune, and each time a string is picked it starts from a
++ * new place and at a slightly different level, so that every note is early or late by its own amount. That
++ * step is made while the reader is still in what came before the pick, so it does not touch the attack.
++ *
++ * With no width both takes are on both sides, for one amp. Two copies in one speaker cancel here and there, worst
++ * when they are close together, equally loud and in the lows, so there the second is later, softer and thinner.
++ * Gliding would sweep what cancels through the sound, which is a phaser, so there it only moves at a pick. */
++#ifndef TONEX_DOUBLER_H
++#define TONEX_DOUBLER_H
++#include "drop.h"
++#ifndef DBL_MONO_LATER
++#define DBL_MONO_LATER 480.0f          /* 10 ms */
++#define DBL_MONO_LOWS 0.039f            /* one pole at 300 Hz */
++#define DBL_MONO_DRY 0.8f
++#define DBL_MONO_WET 0.54f
++#endif
++#define DBL_FADE 192                    /* 4 ms, less than the shortest delay */
++#define DBL_LOUDER 1.12f                /* the ear leans towards the side that comes first */
++typedef struct {
++  drop_line *line; uint32_t written, seed;
++  float delay, old_delay;               /* samples */
++  float speed, want;                    /* samples per sample; 0.00058 is one cent */
++  float last, slow, level, low;
++  float gain[4], mix;                   /* gains of the last block: dry left, double left, dry right, double right */
++  int fading, turn, since_attack, warm;
++  uint32_t attacks;
++} dbl_state;
++
++static float dbl_random(dbl_state *s) {
++  s->seed ^= s->seed << 13; s->seed ^= s->seed >> 17; s->seed ^= s->seed << 5;
++  return (float)(s->seed >> 8) * (1.0f / 16777216.0f);
++}
++/* tight, width and loud 0..100. guitar: as it comes in, to hear the picking. l: the amp; l and r are written.
++ * Returns whether they were. Off costs nothing. */
++static bool dbl_process(dbl_state *s, drop_line *line, bool on, int tight, int width, int loud, const float *guitar, float *l, float *r) {
++  if (!on && s->mix <= 0.0f) { s->line = NULL; return false; }
++  const float loose = 0.01f * (float)(100 - tight), wide = 0.01f * (float)width;
++  const float least = 288.0f + 96.0f * loose + DBL_MONO_LATER * (1.0f - wide), span = 192.0f + 1250.0f * loose;       /* 6..10 ms to 8..38 ms, wide */
++  const float top = 0.00058f * (3.0f + 9.0f * loose) * wide;                         /* 3..12 cents */
++  if (!s->line) {                                          /* starting: what is in the buffer is old */
++    s->line = line; s->warm = 80; s->fading = s->turn = 0; s->since_attack = 0; s->slow = 1e-9f;
++    s->speed = s->want = s->last = s->low = 0.0f; s->level = DBL_LOUDER; s->delay = least + 0.5f * span; s->seed |= 1u;
++    s->gain[0] = s->gain[2] = 1.0f; s->gain[1] = s->gain[3] = 0.0f;
++  }
++  float energy = 1e-10f;
++  for (int i = 0; i < DROP_FRAMES; i++) {
++    s->line->x[(s->written + (uint32_t)i) & (DROP_SIZE - 1u)] = l[i];
++    const float d = guitar[i] - s->last; s->last = guitar[i]; energy += d * d;
++  }
++  s->written += DROP_FRAMES; s->since_attack += DROP_FRAMES;
++  const bool attack = energy > 6.0f * s->slow && energy > 2e-5f && s->since_attack > 48 * 60;
++  s->slow += (energy > s->slow ? 0.10f : 0.05f) * (energy - s->slow);
++  if (attack) {
++    s->since_attack = 0; s->attacks++;
++    s->old_delay = s->delay; s->fading = DBL_FADE;
++    s->delay = least + span * 0.5f * (dbl_random(s) + dbl_random(s));
++    s->level = DBL_LOUDER * (0.89f + 0.23f * dbl_random(s));                          /* 1 dB either way */
++  }
++  if ((s->turn -= DROP_FRAMES) <= 0) {                     /* further or nearer, for 0.3..1 s */
++    s->turn = 14400 + (int)(33600.0f * dbl_random(s));
++    s->want = top * (0.5f + 0.5f * dbl_random(s));
++    if (dbl_random(s) * span < s->delay - least) s->want = -s->want;
++  }
++  if ((s->delay > least + span && s->want > 0.0f) || (s->delay < least && s->want < 0.0f)) s->want = -s->want;
++  s->speed += 0.01f * (s->want - s->speed);
++  float d[DROP_FRAMES], old[DROP_FRAMES];
++  const float rate = 1.0f - s->speed;
++  drop_read(s->line->x, s->written, rate, s->delay + (float)DROP_FRAMES, d, DROP_FRAMES);
++  if (s->fading) {
++    drop_read(s->line->x, s->written, rate, s->old_delay + (float)DROP_FRAMES, old, DROP_FRAMES);
++    for (int i = 0; i < DROP_FRAMES; i++) d[i] += (old[i] - d[i]) * (float)(s->fading - i) * (1.0f / DBL_FADE);
++    s->fading -= DROP_FRAMES;
++  }
++  s->delay += s->speed * (float)DROP_FRAMES; s->old_delay += s->speed * (float)DROP_FRAMES;
++  if (s->warm) s->warm--;
++  else {
++    s->mix += on ? 1.0f / 16.0f : -1.0f / 16.0f;            /* 11 ms */
++    s->mix = s->mix > 1.0f ? 1.0f : s->mix < 0.0f ? 0.0f : s->mix;
++  }
++  const float narrow = 1.0f - wide, dry = 1.0f - s->mix, wet = 0.01f * (float)loud * s->mix * s->level;
++  const float to[4] = {dry + s->mix * (wide + narrow * DBL_MONO_DRY), wet * narrow * DBL_MONO_WET,
++                       dry + s->mix * narrow * DBL_MONO_DRY, wet * (wide + narrow * DBL_MONO_WET)};
++  float g[4], step[4];
++  for (int k = 0; k < 4; k++) { g[k] = s->gain[k]; step[k] = (to[k] - g[k]) * (1.0f / DROP_FRAMES); s->gain[k] = to[k]; }
++  for (int i = 0; i < DROP_FRAMES; i++) {
++    for (int k = 0; k < 4; k++) g[k] += step[k];
++    s->low += DBL_MONO_LOWS * (d[i] - s->low); d[i] -= narrow * s->low;
++    const float x = l[i]; l[i] = x * g[0] + d[i] * g[1]; r[i] = x * g[2] + d[i] * g[3];
++  }
++  return true;
++}
++#endif
+diff --git a/fw/dsp/drop.h b/fw/dsp/drop.h
+new file mode 100644
+index 0000000..bf3abd7
+--- /dev/null
++++ b/fw/dsp/drop.h
+@@ -0,0 +1,213 @@
++/* Drop tuning (2026-12-29): the guitar 1..12 semitones down, before the amp. One mono block in, one out.
++ *
++ * The sound is written to a delay line and read back slower. The reader falls behind, so now and then it jumps
++ * forward by a distance at which the waveform matches itself, crossfading; and when a string is picked it jumps
++ * to just before the attack, so attacks are neither smeared nor late.
++ *
++ * Looking for the best distance is spread over four blocks, on 16-bit samples at a quarter of the rate, so that
++ * no single block is much more expensive than the rest. The long buffer is read little enough for slow memory. */
++#ifndef TONEX_DROP_H
++#define TONEX_DROP_H
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++#define DROP_FRAMES 32
++#define DROP_SIZE 4096u                 /* samples, 85 ms */
++#define DROP_DEC 4
++#define DROP_LOW (DROP_SIZE / DROP_DEC)
++#define DROP_MOST 12
++#define DROP_NEAR 96                    /* never closer to the newest sample than this */
++#define DROP_JUMP_MIN 480               /* 10 ms */
++#define DROP_JUMP_MAX 1920              /* 40 ms */
++#define DROP_FADE 480
++#define DROP_FADE_ATTACK 64
++#define DROP_MATCH 480                  /* how much sound is compared */
++#define DROP_PARTS 4
++#define DROP_REACH (DROP_FRAMES + DROP_NEAR)
++#define DROP_N (DROP_MATCH / DROP_DEC)
++#define DROP_FINE (2 * DROP_DEC + 1)
++
++typedef struct {
++  float x[DROP_SIZE];                   /* slow memory is fine */
++} drop_line;
++typedef struct {
++  int16_t low[DROP_LOW];                /* fast memory */
++} drop_low;
++typedef struct {
++  int16_t here[DROP_MATCH / 2], there[DROP_MATCH + DROP_FINE];
++} drop_scratch;
++typedef struct {
++  drop_line *line; drop_low *low; drop_scratch *work;
++  uint32_t written;
++  float rate, delay, old_delay, alike;
++  float lp0, lp1, last, slow;
++  int fading, fade_len, since_attack, semitones, warm;
++  int part, best;                       /* the search under way: distances in samples / DROP_DEC */
++  int first, count;
++  float top;
++  float mix;                            /* 0 = the guitar as it is, 1 = dropped */
++  uint32_t jumps, attacks;
++} drop_state;
++
++static const float drop_rates[DROP_MOST + 1] = {1.0f, 0.94387431f, 0.89089872f, 0.84089642f, 0.79370053f, 0.74915354f,
++  0.70710678f, 0.66741993f, 0.62996052f, 0.59460356f, 0.56123102f, 0.52973155f, 0.5f};
++
++static void drop_init(drop_state *s, drop_line *line, drop_low *low, drop_scratch *work) {
++  memset(s, 0, sizeof *s);
++  s->line = line; s->low = low; s->work = work; s->rate = 1.0f;
++}
++static inline int16_t drop_word(float v) {
++  v *= 32767.0f; return (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
++}
++/* Sum of products of 16-bit samples, n even. Neither side needs to be aligned. */
++static inline int64_t drop_dot(const int16_t *a, const int16_t *b, int n) {
++#if defined(__ARM_FEATURE_DSP) && !defined(DROP_PLAIN)
++  int64_t sum = 0;
++  for (int k = 0; k < n; k += 4) {
++    uint32_t a0, a1, b0, b1;
++    memcpy(&a0, a + k, 4); memcpy(&b0, b + k, 4); memcpy(&a1, a + k + 2, 4); memcpy(&b1, b + k + 2, 4);
++    __asm__("smlald %Q0, %R0, %1, %2" : "+r"(sum) : "r"(a0), "r"(b0));
++    __asm__("smlald %Q0, %R0, %1, %2" : "+r"(sum) : "r"(a1), "r"(b1));
++  }
++  return sum;
++#else
++  int64_t sum = 0; for (int k = 0; k < n; k++) sum += (int32_t)a[k] * b[k]; return sum;
++#endif
++}
++/* Likeness squared, keeping its sign, times the energy at the reader, which is the same for all. */
++static inline float drop_score(int64_t ab, int64_t bb) { float v = (float)ab; return v * fabsf(v) / ((float)bb + 1.0f); }
++
++/* Compares the reader's place with those `first`..`first + count - 1` nearer to the newest sample, at a quarter
++ * of the rate, keeping the best in s->top and s->best. */
++static void drop_coarse(drop_state *s, int first, int count) {
++  int16_t *here = s->work->here, *there = s->work->there;   /* the stack is small */
++  if (count > 128) count = 128;
++  const uint32_t w = s->written / DROP_DEC, from = (uint32_t)((int)s->delay / DROP_DEC);
++  for (int k = 0; k < DROP_N; k++) here[k] = s->low->low[(w - from - (uint32_t)(DROP_N - 1 - k)) & (DROP_LOW - 1u)];
++  for (int k = 0; k < DROP_N + count - 1; k++)
++    there[k] = s->low->low[(w - from + (uint32_t)first - (uint32_t)(DROP_N - 1) + (uint32_t)k) & (DROP_LOW - 1u)];
++  int64_t bb = drop_dot(there, there, DROP_N);
++  for (int k = 0; k < count; k++) {
++    float v = drop_score(drop_dot(here, there + k, DROP_N), bb);
++    if (v > s->top) { s->top = v; s->best = first + k; }
++    if (k + 1 < count) bb += (int32_t)there[k + DROP_N] * there[k + DROP_N] - (int32_t)there[k] * there[k];
++  }
++}
++/* From the coarse distance to a fraction of a sample. Gives the new delay. */
++static float drop_finish(drop_state *s, float *alike) {
++  drop_scratch *q = s->work; const float *x = s->line->x;
++  const uint32_t whole = (uint32_t)s->delay; const int middle = s->best * DROP_DEC;
++  int64_t aa = 0, bb[2] = {0, 0}; float v[DROP_FINE]; int at = 0;
++  for (int k = 0; k < DROP_MATCH / 2; k++) {
++    q->here[k] = drop_word(x[(s->written - whole - (uint32_t)(2 * k)) & (DROP_SIZE - 1u)]); aa += (int32_t)q->here[k] * q->here[k];
++  }
++  /* there[j] is j samples further back than the nearest place tried */
++  const uint32_t nearest = s->written - whole + (uint32_t)(middle + DROP_DEC);
++  for (int k = 0; k < DROP_MATCH + DROP_FINE; k++) q->there[k] = drop_word(x[(nearest - (uint32_t)k) & (DROP_SIZE - 1u)]);
++  for (int k = 0; k < DROP_MATCH; k += 2) { bb[0] += (int32_t)q->there[k] * q->there[k]; bb[1] += (int32_t)q->there[k + 1] * q->there[k + 1]; }
++  for (int j = 0; j < DROP_FINE; j++) {
++    int64_t ab = 0;
++    for (int k = 0; k < DROP_MATCH / 2; k++) ab += (int32_t)q->here[k] * q->there[2 * k + j];
++    v[j] = (float)ab / sqrtf((float)aa * (float)bb[j & 1] + 1.0f);
++    if (v[j] > v[at]) at = j;
++    if (j + 2 < DROP_FINE + 1) bb[j & 1] += (int32_t)q->there[j + DROP_MATCH] * q->there[j + DROP_MATCH] - (int32_t)q->there[j] * q->there[j];
++  }
++  float part = 0.0f;
++  if (at > 0 && at < DROP_FINE - 1) {
++    float bend = v[at - 1] - 2.0f * v[at] + v[at + 1];
++    if (bend < -1e-9f) part = 0.5f * (v[at - 1] - v[at + 1]) / bend;
++  }
++  *alike = v[at];
++  float to = s->delay - (float)(middle + DROP_DEC - at) + part;
++  return to < (float)DROP_REACH ? (float)DROP_REACH : to;
++}
++static void drop_jump(drop_state *s, float to, float alike, int fade) {
++  s->old_delay = s->delay; s->delay = to; s->alike = alike > 0.0f ? alike : 0.0f;
++  s->fading = s->fade_len = fade; s->part = 0; s->jumps++;
++}
++/* Reads a block at `rate` starting `delay` before the newest sample, cubic between samples. */
++static __attribute__((noinline)) void drop_read(const float *x, uint32_t written, float rate, float delay, float *out, int n) {
++  float near[DROP_FRAMES + 4];
++  const float place = (float)DROP_SIZE - delay;          /* 0 = the oldest */
++  const int base = (int)place; float at = place - (float)base;
++  const int span = (int)(at + rate * (float)(n - 1)) + 4;
++  for (int k = 0; k < span; k++) near[k] = x[(written + (uint32_t)(base + k - 1)) & (DROP_SIZE - 1u)];
++  for (int i = 0; i < n; i++) {
++    const int w = (int)at; const float f = at - (float)w, *p = near + w;
++    const float c1 = 0.5f * (p[2] - p[0]), c2 = p[0] - 2.5f * p[1] + 2.0f * p[2] - 0.5f * p[3], c3 = 0.5f * (p[3] - p[0]) + 1.5f * (p[1] - p[2]);
++    out[i] = ((c3 * f + c2) * f + c1) * f + p[1]; at += rate;
++  }
++}
++
++/* `semitones` can change at any time; 0 gives the guitar back untouched and costs nothing. in != out.
++ * Returns whether out was written. */
++static bool drop_process(drop_state *s, int semitones, const float *in, float *out) {
++  if (semitones < 0 || semitones > DROP_MOST) semitones = 0;
++  if (!semitones && s->mix <= 0.0f) { s->semitones = 0; return false; }
++  if (!s->semitones && s->mix <= 0.0f) {                  /* starting: what is in the buffers is old */
++    s->delay = (float)DROP_NEAR; s->fading = 0; s->part = 0; s->since_attack = 1 << 20; s->slow = 1e-9f; s->lp0 = s->lp1 = s->last = 0.0f;
++    s->warm = 8;
++  }
++  if (semitones) s->rate = drop_rates[semitones];         /* while fading out it goes on as it was */
++  s->semitones = semitones;
++  float energy = 1e-10f;
++  for (int i = 0; i < DROP_FRAMES; i++) {
++    const uint32_t at = s->written + (uint32_t)i;
++    s->line->x[at & (DROP_SIZE - 1u)] = in[i];
++    const float d = in[i] - s->last; s->last = in[i]; energy += d * d;
++    s->lp0 += 0.35f * (in[i] - s->lp0); s->lp1 += 0.35f * (s->lp0 - s->lp1);
++    if ((at & (DROP_DEC - 1u)) == 0u) s->low->low[(at / DROP_DEC) & (DROP_LOW - 1u)] = drop_word(s->lp1);
++  }
++  s->written += DROP_FRAMES; s->delay += (float)DROP_FRAMES; s->old_delay += (float)DROP_FRAMES;
++  if (s->since_attack < (1 << 20)) s->since_attack += DROP_FRAMES;
++  const bool attack = energy > 6.0f * s->slow && energy > 2e-5f && s->since_attack > 48 * 60;
++  s->slow += (energy > s->slow ? 0.10f : 0.05f) * (energy - s->slow);
++  const float room = s->delay - (float)DROP_REACH;
++  float alike;
++  if (attack) {
++    s->since_attack = 0; s->attacks++;
++    if (room > 192.0f && !s->warm) {                      /* to 1..3 ms before the newest block */
++      const int far = (int)(room - 48.0f) / DROP_DEC;
++      s->top = -1e30f; s->best = far;
++      drop_coarse(s, far - 24, 25);
++      const float to = drop_finish(s, &alike); drop_jump(s, to, alike, DROP_FADE_ATTACK);
++    }
++  } else if (!s->fading && !s->warm) {
++    if (s->part == 0 && room >= (float)DROP_JUMP_MIN) {
++      s->first = DROP_JUMP_MIN / DROP_DEC; s->count = (int)room / DROP_DEC - s->first + 1; s->top = -1e30f; s->best = s->first; s->part = 1;
++    }
++    if (s->part) {
++      const int each = (s->count + DROP_PARTS - 1) / DROP_PARTS, done = (s->part - 1) * each, left = s->count - done;
++      if (left > 0) drop_coarse(s, s->first + done, left < each ? left : each);
++      if (++s->part > DROP_PARTS) {
++        s->part = 0;
++        const float to = drop_finish(s, &alike);
++        /* The longer it has waited, the less it asks for. */
++        const float late = (room - (float)DROP_JUMP_MIN) / (float)(DROP_JUMP_MAX - DROP_JUMP_MIN);
++        if (late >= 1.0f || alike > 0.98f - 0.25f * late * late) drop_jump(s, to, alike, DROP_FADE);
++      }
++    }
++  }
++  drop_read(s->line->x, s->written, s->rate, s->delay, out, DROP_FRAMES);
++  s->delay -= s->rate * (float)DROP_FRAMES;
++  if (s->fading) {
++    float old[DROP_FRAMES]; const int n = s->fading < DROP_FRAMES ? s->fading : DROP_FRAMES;
++    drop_read(s->line->x, s->written, s->rate, s->old_delay, old, n);
++    for (int i = 0; i < n; i++) {
++      float t = 1.0f - (float)(s->fading - i) / (float)s->fade_len; t = t * t * (3.0f - 2.0f * t);
++      const float u = 1.0f - t;
++      out[i] = (out[i] * t + old[i] * u) / sqrtf(t * t + u * u + 2.0f * t * u * s->alike);
++    }
++    s->fading -= n; s->old_delay -= s->rate * (float)DROP_FRAMES;
++  }
++  if (s->warm) { s->warm--; memcpy(out, in, DROP_FRAMES * sizeof *out); return true; }
++  if (semitones ? s->mix < 1.0f : s->mix > 0.0f) {                                /* turning on or off: 5 ms */
++    for (int i = 0; i < DROP_FRAMES; i++) {
++      s->mix += semitones ? 1.0f / 256.0f : -1.0f / 256.0f; if (s->mix > 1.0f) s->mix = 1.0f; if (s->mix < 0.0f) s->mix = 0.0f;
++      out[i] = out[i] * s->mix + in[i] * (1.0f - s->mix);
++    }
++  }
++  return true;
++}
++#endif
+diff --git a/fw/dsp/pedal_controls.h b/fw/dsp/pedal_controls.h
+index 094f9da..b2c1bca 100644
+--- a/fw/dsp/pedal_controls.h
++++ b/fw/dsp/pedal_controls.h
+@@ -3,7 +3,7 @@
+  * knobs are pots on ADC1: big ch4 (AD_B0_15), left ch10 (AD_B1_05), middle ch9 (AD_B1_04),
+  * right ch3 (AD_B0_14); ALT = SD_B1_04 low; footswitch = AD_B0_04 high and B1_08 low.
+  * Mapping (user, 2026-11-30): big = output volume, left = drive, middle = bass,
+- * right = treble; tap = cycle A -> B -> stereo, ALT+tap = bypass, hold 5 s = ToneX,
++ * right = treble; tap = A or B (or, as a stomp, on or off: PP_FOOT), ALT+tap = bypass, hold 3 s = tuner, 8 s = ToneX,
+  * ALT held 3 s = freeze / unfreeze the knobs, ALT + footswitch held 2 s = save settings.
+  */
+ #ifndef TONEX_PEDAL_CONTROLS_H
+@@ -16,10 +16,14 @@
+ #define PC_KNOB_HYST 12u            /* ADC counts (~0.3 %) before a knob change is accepted */
+ #define PC_MUTE_DB (-120.0f)
+ #define PC_DEBOUNCE_MS 20u
+-#define PC_HOLD_MS 5000u
++#define PC_TUNER_HOLD_MS 3000u       /* as IK's firmware */
++#define PC_HOLD_WARN_MS 5000u
++#define PC_HOLD_MS 8000u
+ #define PC_SAVE_HOLD_MS 2000u        /* ALT + footswitch held: save settings (user, 2026-12-01) */
+ #define PC_BASS_HZ 120.0f
+ #define PC_TREBLE_HZ 3200.0f
++#define PC_MID_HZ 700.0f
++#define PC_MID_Q 0.7f
+ #define PC_EQ_RANGE_HD 24            /* +-12 dB in half-dB */
+ #define PC_DRIVE_RANGE_HD 24         /* +-12 dB in half-dB */
+ 
+@@ -51,26 +55,27 @@ static inline bool pc_knob_accept(uint32_t *held, uint32_t raw) {
+ }
+ 
+ /* Footswitch: debounce, tap on release, ALT held at any time during the press = ALT tap,
+- * hold >= 5 s fires once (and suppresses the tap). With ALT held too, 2 s fires PC_EV_ALT_HOLD
+- * (save) once and suppresses both the tap (bypass) and the 5 s ToneX hold. */
+-enum { PC_EV_NONE = 0, PC_EV_TAP, PC_EV_ALT_TAP, PC_EV_HOLD, PC_EV_ALT_HOLD };
+-typedef struct { bool stable, raw, alt_seen, hold_fired; uint32_t since, press_at; } pc_footswitch;
++ * hold >= 3 s fires PC_EV_LONG once, >= 8 s PC_EV_HOLD once (both suppress the tap). With ALT held too, 2 s fires PC_EV_ALT_HOLD
++ * (save) once and suppresses both the tap (bypass) and the other holds. */
++enum { PC_EV_NONE = 0, PC_EV_TAP, PC_EV_ALT_TAP, PC_EV_HOLD, PC_EV_ALT_HOLD, PC_EV_LONG };
++typedef struct { bool stable, raw, alt_seen, hold_fired, long_fired; uint32_t since, press_at; } pc_footswitch;
+ static inline void pc_fs_init(pc_footswitch *f, bool pressed, uint32_t now) {
+-  f->stable = f->raw = pressed; f->alt_seen = false; f->hold_fired = pressed; f->since = f->press_at = now;
++  f->stable = f->raw = pressed; f->alt_seen = false; f->hold_fired = f->long_fired = pressed; f->since = f->press_at = now;
+ }
+ static inline int pc_fs_step(pc_footswitch *f, bool pressed, bool alt, uint32_t now) {
+   if (pressed != f->raw) { f->raw = pressed; f->since = now; return PC_EV_NONE; }
+   if ((uint32_t)(now - f->since) < PC_DEBOUNCE_MS) return PC_EV_NONE;
+   if (pressed != f->stable) {
+     f->stable = pressed;
+-    if (pressed) { f->press_at = now; f->alt_seen = alt; f->hold_fired = false; return PC_EV_NONE; }
+-    if (f->hold_fired) return PC_EV_NONE;
++    if (pressed) { f->press_at = now; f->alt_seen = alt; f->hold_fired = f->long_fired = false; return PC_EV_NONE; }
++    if (f->hold_fired || f->long_fired) return PC_EV_NONE;
+     if (f->alt_seen && (uint32_t)(now - f->press_at) >= PC_SAVE_HOLD_MS) return PC_EV_NONE;   /* long ALT press, no save: nothing */
+     return f->alt_seen ? PC_EV_ALT_TAP : PC_EV_TAP;
+   }
+   if (f->stable) {
+     if (alt) f->alt_seen = true;
+     if (!f->hold_fired && alt && (uint32_t)(now - f->press_at) >= PC_SAVE_HOLD_MS) { f->hold_fired = true; return PC_EV_ALT_HOLD; }
++    if (!f->long_fired && !f->hold_fired && !f->alt_seen && (uint32_t)(now - f->press_at) >= PC_TUNER_HOLD_MS) { f->long_fired = true; return PC_EV_LONG; }
+     if (!f->hold_fired && !f->alt_seen && (uint32_t)(now - f->press_at) >= PC_HOLD_MS) { f->hold_fired = true; return PC_EV_HOLD; }
+   }
+   return PC_EV_NONE;
+@@ -86,6 +91,12 @@ static inline unsigned pc_next_mode(unsigned cur, bool a_ok, bool b_ok) {
+   return cur;
+ }
+ 
++/* A tap: the other capture. From stereo it goes to A. */
++static inline unsigned pc_other_amp(unsigned cur, bool a_ok, bool b_ok) {
++  if (cur == 1u) return b_ok ? 2u : cur;
++  return a_ok ? 1u : b_ok ? 2u : cur;
++}
++
+ /* RBJ shelving biquads (S = 1), transposed direct form II. */
+ typedef struct { float b0, b1, b2, a1, a2; } pc_biquad;
+ typedef struct { float z1, z2; } pc_bq_state;
+@@ -102,6 +113,13 @@ static inline void pc_shelf(pc_biquad *q, bool high, float f0, float gain_db, fl
+   }
+   q->b0 = b0 / a0; q->b1 = b1 / a0; q->b2 = b2 / a0; q->a1 = a1 / a0; q->a2 = a2 / a0;
+ }
++/* RBJ peak */
++static inline void pc_peak(pc_biquad *q, float f0, float width, float gain_db, float fs) {
++  float A = powf(10.0f, gain_db / 40.0f), w0 = 6.28318530718f * f0 / fs, alpha = sinf(w0) / (2.0f * width);
++  float a0 = 1.0f + alpha / A;
++  q->b0 = (1.0f + alpha * A) / a0; q->b1 = q->a1 = -2.0f * cosf(w0) / a0;
++  q->b2 = (1.0f - alpha * A) / a0; q->a2 = (1.0f - alpha / A) / a0;
++}
+ /* always_inline: the firmware runs these inside one -O3 post-amp function (dsp_post_amp). */
+ static inline __attribute__((always_inline)) float pc_bq_run(const pc_biquad *q, pc_bq_state *s, float x) {
+   float y = q->b0 * x + s->z1;
+@@ -109,10 +127,10 @@ static inline __attribute__((always_inline)) float pc_bq_run(const pc_biquad *q,
+   s->z2 = q->b2 * x - q->a2 * y;
+   return y;
+ }
+-/* Bass then treble on one block, in place. */
+-typedef struct { pc_biquad bass, treble; } pc_eq;
+-static inline __attribute__((always_inline)) void pc_eq_block(const pc_eq *e, pc_bq_state st[2], float *x, unsigned n) {
+-  for (unsigned k = 0; k < n; k++) x[k] = pc_bq_run(&e->treble, &st[1], pc_bq_run(&e->bass, &st[0], x[k]));
++/* Bass, mid, then treble on one block, in place. */
++typedef struct { pc_biquad bass, mid, treble; } pc_eq;
++static inline __attribute__((always_inline)) void pc_eq_block(const pc_eq *e, pc_bq_state st[3], float *x, unsigned n) {
++  for (unsigned k = 0; k < n; k++) x[k] = pc_bq_run(&e->treble, &st[2], pc_bq_run(&e->mid, &st[1], pc_bq_run(&e->bass, &st[0], x[k])));
+ }
+ 
+ /* ---- ALT layers (user, 2026-11-30): ALT press cycles normal -> amp A -> amp B (stereo) or
+@@ -183,12 +201,15 @@ static inline bool pc_freeze_moved(uint32_t *ref, uint32_t raw) {
+ 
+ /* LEDs: 0 left knob, 1 middle knob, 2 right knob, 3 ALT. */
+ typedef struct { uint8_t r, g, b; } pc_rgb;
+-static inline pc_rgb pc_mode_colour(unsigned mode) {
+-  pc_rgb c = {0, 0, 0};
+-  if (mode == 1u) c.g = 255;                         /* amp A: green */
+-  else if (mode == 2u) c.r = 255;                    /* amp B: red */
+-  else if (mode == 3u) c.b = 255;                    /* stereo: blue */
+-  return c;
++/* IK's own colours for these LEDs, in their editor's order; the last is off. */
++static const pc_rgb pc_palette[21] = {
++  {0xFF, 0x00, 0x00}, {0xFF, 0x3F, 0x00}, {0x9F, 0xFF, 0x00}, {0x00, 0xFF, 0x00}, {0x0F, 0xFF, 0x2F},
++  {0x00, 0xFF, 0xFF}, {0x00, 0x00, 0xFF}, {0x2F, 0x00, 0xFF}, {0xFF, 0x00, 0xFF}, {0xBF, 0xBF, 0xBF},
++  {0x11, 0x00, 0x00}, {0x11, 0x11, 0x00}, {0x11, 0x22, 0x00}, {0x00, 0x11, 0x00}, {0x00, 0x22, 0x06},
++  {0x00, 0x19, 0x19}, {0x00, 0x00, 0x11}, {0x05, 0x00, 0x11}, {0x0A, 0x00, 0x0A}, {0x0B, 0x0B, 0x0B}, {0, 0, 0} };
++static uint8_t pc_colour[2] = {3, 0};                /* amp A green, amp B red (PP_COLOUR_A, _B) */
++static inline pc_rgb pc_mode_colour(unsigned mode) { /* stereo as amp A */
++  return pc_palette[mode == 1u || mode == 3u ? pc_colour[0] : mode == 2u ? pc_colour[1] : 20u];
+ }
+ static inline void pc_led_frame(pc_rgb out[4], unsigned mode, bool bypass, unsigned layer,
+                                 uint32_t hold_ms, uint32_t now) {
+@@ -198,7 +219,7 @@ static inline void pc_led_frame(pc_rgb out[4], unsigned mode, bool bypass, unsig
+     alt = amp;
+     knobs = ((now / 250u) & 1u) ? off : amp;         /* blink 2 Hz in the amp's colour */
+   }
+-  if (hold_ms >= 1000u) {                            /* footswitch held: ToneX at 5 s */
++  if (hold_ms >= PC_HOLD_WARN_MS) {                  /* footswitch held: ToneX at 8 s */
+     pc_rgb white = {255, 255, 255};
+     alt = ((now / 62u) & 1u) ? off : white;
+   }
+diff --git a/fw/dsp/pedal_params.h b/fw/dsp/pedal_params.h
+index 29f1a99..49f02f4 100644
+--- a/fw/dsp/pedal_params.h
++++ b/fw/dsp/pedal_params.h
+@@ -8,6 +8,7 @@
+  *               capture level; +18 dB = no cut (line level, e.g. an effects loop). Before the big knob.
+  *   0x10-0x13   amp A: level (out), drive (in), bass, treble      (0.1 dB; were half-dB in settings v2)
+  *   0x18-0x1B   amp B: same
++ *   0x14, 0x1C  amp A, amp B: mid (2026-12-29, 0.1 dB). In the app only: the pedal has no knob left for it.
+  *   0x20-0x22   gate: on (0/1), threshold (dBFS), range (dB)
+  *   0x28-0x2B   compressor: on, threshold (dBFS), ratio (x:1), makeup (dB)
+  *   0x30-0x34   reverb: on, mix (wet level dB), decay (0.1 s), tone (kHz, 20 = bright), pre-delay (ms)
+@@ -20,7 +21,18 @@
+  *               high cut on, high cut (x100 Hz)
+  *   0x48-0x51   EQ bands 31 Hz, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k (0.1 dB)
+  *   0x58-0x5B   cab IRs (2026-12-02, fw/dsp/ir_conv.h): on, mix (% wet), IR A level, IR B level (0.1 dB).
+- *               The IR data itself lives in the bank's IR block (fw/dsp/ir_store.h), not here. */
++ *               The IR data itself lives in the bank's IR block (fw/dsp/ir_store.h), not here.
++ *   0x60-0x61   tuner (2026-12-29, fw/dsp/tuner.h): 0 off / 1 muted / 2 sound passes, A4 (Hz). Not saved.
++ *   0x62        drop tuning (2026-12-29, fw/dsp/drop.h): semitones down, 0 = off. One amp at a time.
++ *   0x63        footswitch tap (2026-12-29): 0 A or B, 1 stomp, on or off.
++ *   0x64        input gain (2026-12-29): the codec's own, dB in steps of 3.
++ *   0x65-0x66   LED colour of amp A (and stereo) and of amp B (2026-12-29): place in pc_palette, 20 = off.
++ *   0x68-0x6B   doubler (2026-12-29, fw/dsp/doubler.h): on, tightness, width (0 = mono), level (%). One amp at a time.
++ *   0x70-0x72   boost (2026-12-29, fw/dsp/stomps.h, before the amp): on, boost, mid (0.1 dB). This and the next
++ *               three with one amp at a time.
++ *   0x78-0x7B   phaser (before the amp): on, rate (0.1 Hz), depth, feedback (0..100)
++ *   0x80-0x83   chorus (after the cab): on, rate (0.1 Hz), depth, mix (0..100)
++ *   0x88-0x8C   delay (after the chorus): on, time (ms), repeats, mix, tone (0..100) */
+ #ifndef TONEX_PEDAL_PARAMS_H
+ #define TONEX_PEDAL_PARAMS_H
+ #include <stdbool.h>
+@@ -29,8 +41,8 @@
+ 
+ enum {
+   PP_MODE = 0x01, PP_BYPASS = 0x02, PP_OUT_LEVEL = 0x03,
+-  PP_A_LEVEL = 0x10, PP_A_DRIVE = 0x11, PP_A_BASS = 0x12, PP_A_TREBLE = 0x13,
+-  PP_B_LEVEL = 0x18, PP_B_DRIVE = 0x19, PP_B_BASS = 0x1A, PP_B_TREBLE = 0x1B,
++  PP_A_LEVEL = 0x10, PP_A_DRIVE = 0x11, PP_A_BASS = 0x12, PP_A_TREBLE = 0x13, PP_A_MID = 0x14,
++  PP_B_LEVEL = 0x18, PP_B_DRIVE = 0x19, PP_B_BASS = 0x1A, PP_B_TREBLE = 0x1B, PP_B_MID = 0x1C,
+   PP_GATE_ON = 0x20, PP_GATE_THR = 0x21, PP_GATE_RANGE = 0x22,
+   PP_COMP_ON = 0x28, PP_COMP_THR = 0x29, PP_COMP_RATIO = 0x2A, PP_COMP_MAKEUP = 0x2B,
+   PP_REV_ON = 0x30, PP_REV_MIX = 0x31, PP_REV_DECAY = 0x32, PP_REV_TONE = 0x33, PP_REV_PRE = 0x34, PP_REV_TYPE = 0x35,
+@@ -39,13 +51,20 @@ enum {
+   PP_EQ_B31 = 0x48, PP_EQ_B62 = 0x49, PP_EQ_B125 = 0x4A, PP_EQ_B250 = 0x4B, PP_EQ_B500 = 0x4C,
+   PP_EQ_B1K = 0x4D, PP_EQ_B2K = 0x4E, PP_EQ_B4K = 0x4F, PP_EQ_B8K = 0x50, PP_EQ_B16K = 0x51,
+   PP_IR_ON = 0x58, PP_IR_MIX = 0x59, PP_IR_A_LEVEL = 0x5A, PP_IR_B_LEVEL = 0x5B,
++  PP_TUNER = 0x60, PP_TUNER_REF = 0x61, PP_DROP = 0x62, PP_FOOT = 0x63, PP_INPUT_GAIN = 0x64,
++  PP_COLOUR_A = 0x65, PP_COLOUR_B = 0x66,
++  PP_DBL_ON = 0x68, PP_DBL_TIGHT = 0x69, PP_DBL_WIDTH = 0x6A, PP_DBL_LEVEL = 0x6B,
++  PP_BOOST_ON = 0x70, PP_BOOST_LEVEL = 0x71, PP_BOOST_MID = 0x72,
++  PP_PHASER_ON = 0x78, PP_PHASER_RATE = 0x79, PP_PHASER_DEPTH = 0x7A, PP_PHASER_FEEDBACK = 0x7B,
++  PP_CHORUS_ON = 0x80, PP_CHORUS_RATE = 0x81, PP_CHORUS_DEPTH = 0x82, PP_CHORUS_MIX = 0x83,
++  PP_DELAY_ON = 0x88, PP_DELAY_TIME = 0x89, PP_DELAY_REPEATS = 0x8A, PP_DELAY_MIX = 0x8B, PP_DELAY_TONE = 0x8C,
+ };
+ #define PP_EQ_BAND(b) (PP_EQ_B31 + (b))      /* b = 0..9 */
+ typedef struct { uint8_t id; int16_t min, max, def; const char *name; } pp_def;
+ static const pp_def pp_defs[] = {
+   {PP_MODE, 1, 3, 3, "mode"}, {PP_BYPASS, 0, 1, 0, "bypass"}, {PP_OUT_LEVEL, 0, 180, 0, "out_level"},
+-  {PP_A_LEVEL, -240, 240, 0, "a_level"}, {PP_A_DRIVE, -240, 240, 0, "a_drive"}, {PP_A_BASS, -120, 120, 0, "a_bass"}, {PP_A_TREBLE, -120, 120, 0, "a_treble"},
+-  {PP_B_LEVEL, -240, 240, 0, "b_level"}, {PP_B_DRIVE, -240, 240, 0, "b_drive"}, {PP_B_BASS, -120, 120, 0, "b_bass"}, {PP_B_TREBLE, -120, 120, 0, "b_treble"},
++  {PP_A_LEVEL, -240, 240, 0, "a_level"}, {PP_A_DRIVE, -240, 240, 0, "a_drive"}, {PP_A_BASS, -120, 120, 0, "a_bass"}, {PP_A_TREBLE, -120, 120, 0, "a_treble"}, {PP_A_MID, -120, 120, 0, "a_mid"},
++  {PP_B_LEVEL, -240, 240, 0, "b_level"}, {PP_B_DRIVE, -240, 240, 0, "b_drive"}, {PP_B_BASS, -120, 120, 0, "b_bass"}, {PP_B_TREBLE, -120, 120, 0, "b_treble"}, {PP_B_MID, -120, 120, 0, "b_mid"},
+   {PP_GATE_ON, 0, 1, 0, "gate_on"}, {PP_GATE_THR, -90, -20, -60, "gate_threshold"}, {PP_GATE_RANGE, -80, -6, -40, "gate_range"},
+   {PP_COMP_ON, 0, 1, 0, "comp_on"}, {PP_COMP_THR, -60, 0, -24, "comp_threshold"}, {PP_COMP_RATIO, 1, 20, 4, "comp_ratio"},
+   {PP_COMP_MAKEUP, 0, 24, 0, "comp_makeup"},
+@@ -61,12 +80,22 @@ static const pp_def pp_defs[] = {
+   {PP_EQ_B16K, -120, 120, 0, "eq_16k"},
+   {PP_IR_ON, 0, 1, 0, "ir_on"}, {PP_IR_MIX, 0, 100, 100, "ir_mix"},
+   {PP_IR_A_LEVEL, -240, 120, 0, "ir_a_level"}, {PP_IR_B_LEVEL, -240, 120, 0, "ir_b_level"},
++  {PP_TUNER, 0, 2, 0, "tuner"}, {PP_TUNER_REF, 415, 465, 440, "tuner_ref"},
++  {PP_DROP, 0, 12, 0, "drop"}, {PP_FOOT, 0, 1, 0, "foot_stomp"}, {PP_INPUT_GAIN, -6, 27, 0, "input_gain"},
++  {PP_COLOUR_A, 0, 20, 3, "colour_a"}, {PP_COLOUR_B, 0, 20, 0, "colour_b"},
++  {PP_DBL_ON, 0, 1, 0, "dbl_on"}, {PP_DBL_TIGHT, 0, 100, 50, "dbl_tight"}, {PP_DBL_WIDTH, 0, 100, 0, "dbl_width"},
++  {PP_DBL_LEVEL, 0, 100, 100, "dbl_level"},
++  {PP_BOOST_ON, 0, 1, 0, "boost_on"}, {PP_BOOST_LEVEL, 0, 240, 60, "boost_level"}, {PP_BOOST_MID, 0, 120, 60, "boost_mid"},
++  {PP_PHASER_ON, 0, 1, 0, "phaser_on"}, {PP_PHASER_RATE, 1, 80, 5, "phaser_rate"}, {PP_PHASER_DEPTH, 0, 100, 80, "phaser_depth"}, {PP_PHASER_FEEDBACK, 0, 100, 40, "phaser_feedback"},
++  {PP_CHORUS_ON, 0, 1, 0, "chorus_on"}, {PP_CHORUS_RATE, 1, 50, 8, "chorus_rate"}, {PP_CHORUS_DEPTH, 0, 100, 60, "chorus_depth"}, {PP_CHORUS_MIX, 0, 100, 60, "chorus_mix"},
++  {PP_DELAY_ON, 0, 1, 0, "delay_on"}, {PP_DELAY_TIME, 20, 1000, 350, "delay_time"}, {PP_DELAY_REPEATS, 0, 95, 35, "delay_repeats"}, {PP_DELAY_MIX, 0, 100, 35, "delay_mix"}, {PP_DELAY_TONE, 0, 100, 50, "delay_tone"},
+ };
+ #define PP_COUNT (sizeof pp_defs / sizeof pp_defs[0])
+ static inline const pp_def *pp_find(unsigned id) {
+   for (size_t i = 0; i < PP_COUNT; i++) if (pp_defs[i].id == id) return &pp_defs[i];
+   return NULL;
+ }
++static inline bool pp_is_saved(unsigned id) { return id != PP_BYPASS && id != PP_TUNER && id != PP_TUNER_REF; }
+ /* settings v2 stored the per-amp values in half-dB: their v3 value is 5x */
+ static inline bool pp_is_amp_db(unsigned id) { return (id >= 0x10u && id <= 0x13u) || (id >= 0x18u && id <= 0x1Bu); }
+ static inline bool pp_valid(unsigned id, int v) {
+diff --git a/fw/dsp/stomps.h b/fw/dsp/stomps.h
+new file mode 100644
+index 0000000..45a62f6
+--- /dev/null
++++ b/fw/dsp/stomps.h
+@@ -0,0 +1,142 @@
++/* Boost, phaser, chorus and delay (2026-12-29). One mono block at a time; pure C, host-tested
++ * (tools/tests/test_stomps.py). Boost and phaser go before the amp, chorus and delay after the cabinet.
++ *
++ * Each fades in and out in 11 ms, costs nothing while off, and never plays what an earlier use left in its
++ * buffer, which isn't cleared at start-up. Settings are plain numbers, most of them 0..100. */
++#ifndef TONEX_STOMPS_H
++#define TONEX_STOMPS_H
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++#include "pedal_controls.h"
++#define ST_FRAMES 32
++#define ST_FS 48000.0f
++#define ST_PI 3.14159265f
++
++/* Up to 1 while on, down to 0 while off. False when there is nothing to do. */
++static inline bool st_fade(float *mix, float *from, bool on) {
++  *from = *mix;
++  *mix += on ? 1.0f / 16.0f : -1.0f / 16.0f;
++  *mix = *mix > 1.0f ? 1.0f : *mix < 0.0f ? 0.0f : *mix;
++  return *mix > 0.0f || *from > 0.0f;
++}
++static inline float st_pole(float hz) { return 1.0f - expf(-2.0f * ST_PI * hz / ST_FS); }
++/* -1..1, once around for phase 0..1 */
++static inline float st_wave(float phase) { return sinf(2.0f * ST_PI * phase); }
++
++/* ---- Boost: louder, with a bump where a Tube Screamer has it. That is what one does in front of an amp with
++ * its drive turned down; the amp does the clipping, nothing here does. boost and mid in 0.1 dB. */
++#define BOOST_HZ 720.0f
++#define BOOST_Q 0.5f
++typedef struct { pc_biquad q; pc_bq_state z; float gain, mix; int mid; } boost_state;
++static bool boost_process(boost_state *s, bool on, int boost, int mid, float *x) {
++  float from;
++  const float want = powf(10.0f, 0.005f * (float)boost);
++  if (on && s->mix <= 0.0f) { memset(s, 0, sizeof *s); s->gain = want; s->mid = -1; }
++  if (!st_fade(&s->mix, &from, on)) return false;
++  if (s->mid != mid) { s->mid = mid; pc_peak(&s->q, BOOST_HZ, BOOST_Q, 0.1f * (float)mid, ST_FS); }
++  const float step = (s->mix - from) * (1.0f / ST_FRAMES), g_step = (want - s->gain) * (1.0f / ST_FRAMES);
++  for (int i = 0; i < ST_FRAMES; i++) {
++    s->gain += g_step; from += step;
++    x[i] += from * (pc_bq_run(&s->q, &s->z, x[i]) * s->gain - x[i]);
++  }
++  s->gain = want;
++  return true;
++}
++
++/* ---- Phaser: four all-pass stages that sweep together, half and half with the sound. */
++typedef struct { float z[4], back, phase, a, mix; } phaser_state;
++static bool phaser_process(phaser_state *s, bool on, int rate, int depth, int feedback, float *x) {
++  float from;
++  if (on && s->mix <= 0.0f) memset(s, 0, sizeof *s);
++  if (!st_fade(&s->mix, &from, on)) return false;
++  const float step = (s->mix - from) * (1.0f / ST_FRAMES);
++  s->phase += 0.1f * (float)rate * (ST_FRAMES / ST_FS); s->phase -= floorf(s->phase);
++  const float hz = 700.0f * powf(2.0f, 0.018f * (float)depth * st_wave(s->phase)), t = ST_PI * hz / ST_FS;   /* 200 Hz..2.4 kHz */
++  const float want = (t - 1.0f) / (t + 1.0f), a_step = s->a < 0.0f ? (want - s->a) * (1.0f / ST_FRAMES) : 0.0f, fb = 0.0075f * (float)feedback;
++  if (s->a >= 0.0f) s->a = want;
++  for (int i = 0; i < ST_FRAMES; i++) {
++    s->a += a_step;
++    float v = x[i] - fb * s->back;
++    for (int k = 0; k < 4; k++) { const float y = s->a * v + s->z[k]; s->z[k] = v - s->a * y; v = y; }
++    s->back = v;
++    from += step; x[i] += from * 0.5f * (v - x[i]);
++  }
++  return true;
++}
++
++/* A line of 16-bit samples in slow memory, with room for sound twice as loud as the converters take. */
++typedef struct { uint32_t written, filled; float mix; } line_state;
++static inline int16_t st_word(float v) { v *= 16384.0f; return (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v); }
++static inline float st_at(const int16_t *line, uint32_t size, const line_state *s, uint32_t back) {   /* back 1 = the newest */
++  if (back > s->filled) return 0.0f;
++  return (float)line[(s->written + size - back) % size] * (1.0f / 16384.0f);
++}
++static inline void st_put(int16_t *line, uint32_t size, line_state *s, float v) {
++  line[s->written] = st_word(v);
++  if (++s->written == size) s->written = 0;
++  if (s->filled < size) s->filled++;
++}
++static inline bool st_line(line_state *s, float *from, bool on) {
++  if (on && s->mix <= 0.0f) s->filled = 0;
++  if (s->written > 1u << 20) s->written = 0;
++  return st_fade(&s->mix, from, on);
++}
++
++/* ---- Chorus: two more voices, each later by its own slowly changing 8..20 ms. */
++#define CHORUS_SIZE 1024u
++typedef struct { line_state line; float phase, delay[2]; } chorus_state;
++/* r may be NULL */
++static bool chorus_process(chorus_state *s, int16_t *line, bool on, int rate, int depth, int mix, float *l, float *r) {
++  float from;
++  const bool fresh = s->line.mix <= 0.0f;
++  if (!st_line(&s->line, &from, on)) return false;
++  const float step = (s->line.mix - from) * (1.0f / ST_FRAMES), m = 0.01f * (float)mix;
++  s->phase += 0.1f * (float)rate * (ST_FRAMES / ST_FS); s->phase -= floorf(s->phase);
++  float d_step[2];
++  for (int v = 0; v < 2; v++) {
++    /* the faster, the less far: how much out of tune is the product of both */
++    const float reach = 0.01f * (float)depth * 240.0f / (1.0f + 0.1f * (float)rate);
++    const float want = (v ? 760.0f : 480.0f) + reach * st_wave(s->phase + 0.31f * (float)v);
++    if (fresh) s->delay[v] = want;
++    d_step[v] = (want - s->delay[v]) * (1.0f / ST_FRAMES);
++  }
++  for (int i = 0; i < ST_FRAMES; i++) {
++    from += step;                                             /* what is recorded fades in too: it would start with a click */
++    st_put(line, CHORUS_SIZE, &s->line, from * (r ? 0.5f * (l[i] + r[i]) : l[i]));
++    float wet = 0.0f;
++    for (int v = 0; v < 2; v++) {
++      s->delay[v] += d_step[v];
++      const uint32_t n = (uint32_t)s->delay[v]; const float f = s->delay[v] - (float)n;
++      const float a = st_at(line, CHORUS_SIZE, &s->line, n + 1u), b = st_at(line, CHORUS_SIZE, &s->line, n + 2u);
++      wet += a + f * (b - a);
++    }
++    const float w = from * m * 0.5f, d = 1.0f - from * m * 0.3f;
++    l[i] = l[i] * d + wet * w; if (r) r[i] = r[i] * d + wet * w;
++  }
++  return true;
++}
++
++/* ---- Delay: repeats that get darker each time. Another time fades over, so it doesn't squeal. */
++#define DELAY_SIZE 48128u               /* just over a second */
++#define DELAY_FADE 960
++typedef struct { line_state line; uint32_t time, old; int fading; float tone; } delay_state;
++static bool delay_process(delay_state *s, int16_t *line, bool on, int ms, int repeats, int mix, int tone, float *l, float *r) {
++  float from;
++  if (on && s->line.mix <= 0.0f) { s->time = 48u * (uint32_t)ms; s->fading = 0; s->tone = 0.0f; }
++  if (!st_line(&s->line, &from, on)) return false;
++  const float step = (s->line.mix - from) * (1.0f / ST_FRAMES), m = 0.01f * (float)mix, fb = 0.01f * (float)repeats;
++  const float a = st_pole(700.0f * powf(2.0f, 0.04f * (float)tone));
++  if (!s->fading && s->time != 48u * (uint32_t)ms) { s->old = s->time; s->time = 48u * (uint32_t)ms; s->fading = DELAY_FADE; }
++  for (int i = 0; i < ST_FRAMES; i++) {
++    float d = st_at(line, DELAY_SIZE, &s->line, s->time);
++    if (s->fading) { d += (st_at(line, DELAY_SIZE, &s->line, s->old) - d) * (float)s->fading * (1.0f / DELAY_FADE); s->fading--; }
++    s->tone += a * (d - s->tone);
++    from += step;
++    st_put(line, DELAY_SIZE, &s->line, from * (r ? 0.5f * (l[i] + r[i]) : l[i]) + fb * s->tone);
++    l[i] += from * m * s->tone; if (r) r[i] += from * m * s->tone;
++  }
++  return true;
++}
++#endif
+diff --git a/fw/dsp/tuner.h b/fw/dsp/tuner.h
+new file mode 100644
+index 0000000..7646aee
+--- /dev/null
++++ b/fw/dsp/tuner.h
+@@ -0,0 +1,109 @@
++/* Guitar tuner (FreeTheOnePedal, 2026-12-29). Pure logic, host-testable (tools/tests/test_tuner.py).
++ * The block processor only feeds the dry guitar (tn_feed: low-pass, keep every 8th sample); the
++ * pitch is found in thread mode (tn_find) with the normalised square difference (McLeod & Wyvill,
++ * "A smarter way to find pitch"), then refined on later periods, where one sample weighs less. */
++#ifndef TONEX_TUNER_H
++#define TONEX_TUNER_H
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include "pedal_controls.h"
++
++#define TN_DEC 8u
++#define TN_FS 6000.0f                 /* 48 kHz / 8 */
++#define TN_WIN 512u                   /* 85 ms compared with itself */
++#define TN_LAG 230u                   /* longest period: 26 Hz */
++#define TN_SPAN (TN_WIN + TN_LAG + 2u)
++#define TN_RING 1024u                 /* power of two */
++#define TN_FLOOR 3.0e-8f              /* mean square below this (-75 dBFS): silence */
++
++typedef struct { float z[2][2]; float ring[TN_RING]; volatile uint32_t w; } tn_input;
++
++static inline void tn_reset(tn_input *t) {
++  t->z[0][0] = t->z[0][1] = t->z[1][0] = t->z[1][1] = 0.0f; t->w = 0;
++}
++/* 4th order Butterworth low-pass, 1.1 kHz at 48 kHz, then every 8th sample. n = a multiple of 8. */
++static inline void tn_feed(tn_input *t, const float *x, unsigned n) {
++  static const float c[2][3] = {      /* b0 (b1 = 2 b0, b2 = b0), a1, a2 */
++    {4.5686422e-03f, -1.7476209f, 0.7658954f}, {4.9049640e-03f, -1.8762724f, 0.8958923f}};
++  for (unsigned k = 0; k < n; k++) {
++    float v = x[k];
++    for (unsigned s = 0; s < 2u; s++) {
++      float y = c[s][0] * v + t->z[s][0];
++      t->z[s][0] = 2.0f * c[s][0] * v - c[s][1] * y + t->z[s][1];
++      t->z[s][1] = c[s][0] * v - c[s][2] * y;
++      v = y;
++    }
++    if ((k & (TN_DEC - 1u)) == TN_DEC - 1u) { t->ring[t->w & (TN_RING - 1u)] = v; t->w++; }
++  }
++}
++/* the newest TN_SPAN samples, mean removed; false while there are not enough or it is silent */
++static inline bool tn_take(const tn_input *t, float *x) {
++  uint32_t end = t->w;
++  if (end < TN_SPAN) return false;
++  float m = 0.0f, p = 0.0f;
++  for (unsigned k = 0; k < TN_SPAN; k++) { x[k] = t->ring[(end - TN_SPAN + k) & (TN_RING - 1u)]; m += x[k]; }
++  m /= (float)TN_SPAN;
++  for (unsigned k = 0; k < TN_SPAN; k++) { x[k] -= m; p += x[k] * x[k]; }
++  return p > TN_FLOOR * (float)TN_SPAN;
++}
++/* highest point of the parabola through three neighbours; *v its height */
++static inline float tn_peak(const float *n, unsigned k, float *v) {
++  float a = n[k - 1u], b = n[k], c = n[k + 1u], d = a - 2.0f * b + c;
++  float o = d < 0.0f ? 0.5f * (a - c) / d : 0.0f;
++  *v = b - 0.25f * (a - c) * o;
++  return (float)k + o;
++}
++/* x: TN_SPAN samples, n: room for TN_LAG + 2. -> Hz, or 0 when there is no clear pitch. */
++static inline float tn_find(const float *x, float *n) {
++  float e0 = 0.0f, e1;
++  for (unsigned i = 0; i < TN_WIN; i++) e0 += x[i] * x[i];
++  e1 = e0;
++  for (unsigned l = 0; l < TN_LAG + 2u; l++) {
++    float r = 0.0f;
++    for (unsigned i = 0; i < TN_WIN; i++) r += x[i] * x[i + l];
++    n[l] = e0 + e1 > 0.0f ? 2.0f * r / (e0 + e1) : 0.0f;
++    if (l < TN_LAG + 1u) e1 += x[l + TN_WIN] * x[l + TN_WIN] - x[l] * x[l];
++  }
++  /* the best peak after the first dip, then the first one nearly as good */
++  unsigned from = 1u; float top = 0.0f, period = 0.0f, v;
++  while (from < TN_LAG && n[from] > 0.0f) from++;
++  for (unsigned l = from; l <= TN_LAG; l++) if (n[l] >= n[l - 1u] && n[l] >= n[l + 1u]) { (void)tn_peak(n, l, &v); if (v > top) top = v; }
++  if (top < 0.8f) return 0.0f;
++  for (unsigned l = from; l <= TN_LAG; l++) {
++    if (n[l] < n[l - 1u] || n[l] < n[l + 1u]) continue;
++    float at = tn_peak(n, l, &v);
++    if (v >= 0.9f * top) { period = at; break; }
++  }
++  if (period < 3.0f) return 0.0f;
++  for (unsigned m = 2u; (float)m * period < (float)TN_LAG - 1.0f; m++) {   /* the same peak, m periods on */
++    unsigned l = (unsigned)((float)m * period + 0.5f);
++    if (n[l + 1u] > n[l]) l++; else if (n[l - 1u] > n[l]) l--;
++    if (n[l] < n[l - 1u] || n[l] < n[l + 1u]) break;
++    float at = tn_peak(n, l, &v);
++    if (v < 0.8f * top) break;
++    period = at / (float)m;
++  }
++  return TN_FS / period;
++}
++/* distance to the nearest note, -50..50 cents, with A4 = ref Hz */
++static inline float tn_cents(float hz, float ref) {
++  float s = 12.0f * log2f(hz / ref);
++  return 100.0f * (s - floorf(s + 0.5f));
++}
++/* Lights. ALT is pink as in IK's tuner, dimmer while the sound passes through. The knobs: middle
++ * green = in tune; left red = flat, right red = sharp, blinking faster the further away. */
++#define TN_IN_TUNE 3.0f
++static inline void tn_leds(pc_rgb out[4], float hz, float ref, bool thru, uint32_t now) {
++  pc_rgb off = {0, 0, 0}, red = {255, 0, 0}, green = {0, 255, 0}, pink = {255, 70, 90}, dim = {70, 18, 24};
++  out[0] = out[1] = out[2] = off;
++  out[3] = thru ? dim : pink;
++  if (hz <= 0.0f) return;
++  float c = tn_cents(hz, ref), a = c < 0.0f ? -c : c;
++  if (a <= TN_IN_TUNE) { out[1] = green; return; }
++  uint32_t half = a > 25.0f ? 80u : a > 10.0f ? 200u : 0u;                  /* steady when close */
++  if (half && ((now / half) & 1u)) return;
++  out[c < 0.0f ? 0 : 2] = red;
++  if (a <= 10.0f) out[1] = (pc_rgb){0, 60, 0};
++}
++#endif
+diff --git a/fw/passthrough/dsp_transport.h b/fw/passthrough/dsp_transport.h
+index 3d419dd..137fabe 100644
+--- a/fw/passthrough/dsp_transport.h
++++ b/fw/passthrough/dsp_transport.h
+@@ -61,6 +61,10 @@ static nam_a2_model g_a2_model = {g_a2_weights, 48000u};
+ #include "a2_upload.h"
+ #include "a2_bank.h"
+ #include "pedal_controls.h"
++#include "tuner.h"
++#include "drop.h"
++#include "doubler.h"
++#include "stomps.h"
+ #include "pedal_settings.h"
+ #include "pedal_params.h"
+ #include "fsl_romapi.h"           /* types for the ROM FlexSPI NOR driver (pedal_settings_fw.h) */
+@@ -69,7 +73,7 @@ static nam_a2_model g_a2_model = {g_a2_weights, 48000u};
+ static pc_eq g_eq_set[2][2];           /* [buffer][channel: 0 = left/mono, 1 = right] */
+ static volatile unsigned g_eq_cur;
+ static volatile bool g_eq_on;
+-static pc_bq_state g_eq_st[2][2];
++static pc_bq_state g_eq_st[2][3];
+ static volatile float g_vol_gain = 1.0f;
+ static int16_t g_out_level;                /* saved output level (PP_OUT_LEVEL), 0.1 dB, 0..180 */
+ static volatile float g_out_level_gain = 1.0f;   /* its gain: 1.0 at 0 leaves the path bit-identical */
+@@ -477,7 +481,25 @@ static uint32_t dsp_stack_used(void) {    /* conservative observed high-water, b
+  * -O3 function with the filter helpers forced inline: same arithmetic per channel, ~35% fewer
+  * instructions than -Os (measured on QEMU's Cortex-M7, output bit-identical, 2026-12-01). */
+ #ifdef TONEX_A2_RUNTIME
++__attribute__((section("NonCacheable"))) static drop_line g_dbl_line;    /* 16 KB of OCRAM: read little */
++static dbl_state g_dbl_s;
++static volatile uint8_t g_dbl[4] = {0, 50, 0, 100};     /* on, tightness, width, level */
++/* Boost, phaser, chorus, delay: PP_BOOST_ON.., PP_PHASER_ON.., PP_CHORUS_ON.., PP_DELAY_ON.. */
++static volatile int16_t g_stomp[4][5] = {{0, 60, 60}, {0, 5, 80, 40}, {0, 8, 60, 60}, {0, 350, 35, 35, 50}};
++static boost_state g_boost_s; static phaser_state g_phaser_s; static chorus_state g_chorus_s; static delay_state g_delay_s;
++__attribute__((section("NonCacheable"))) static int16_t g_chorus_line[CHORUS_SIZE], g_delay_line[DELAY_SIZE];   /* OCRAM: read little */
+ #include "pedal_fx.h"
++static volatile unsigned g_tuner;                 /* 0 off, 1 muted, 2 the sound passes */
++static int16_t g_tuner_ref = 440;
++static float g_tuner_hz;                          /* 0 = no clear pitch */
++__attribute__((section("NonCacheable"))) static tn_input g_tuner_in;
++/* Drop tuning, one capture at a time: with two there may not be time for it. */
++static volatile int g_drop;                       /* semitones down, 0 = off */
++__attribute__((section("NonCacheable"))) static drop_line g_drop_line;   /* 16 KB of OCRAM: read little */
++__attribute__((section(".dtcm_hi"))) static drop_low g_drop_low;
++__attribute__((section(".itcm_bss"))) static drop_scratch g_drop_work;
++static drop_state g_drop_s;
++static float g_drop_out[DSP_BLOCK_FRAMES];
+ #endif
+ #ifdef TONEX_DSP_A2
+ __attribute__((optimize("O3"))) static void dsp_post_amp(unsigned idx) {
+@@ -502,6 +524,9 @@ static void dsp_run_block(uint32_t b) {
+   if (g_dsp_last_block != DSP_NO_BLOCK && b > g_dsp_last_block + 1u) g_dsp_skipped += b - g_dsp_last_block - 1u;
+   g_dsp_last_block = b;
+   uint32_t start = DWT->CYCCNT;
++#ifdef TONEX_A2_RUNTIME
++  if (g_tuner) tn_feed(&g_tuner_in, g_ring.in[b % DSP_RING_BLOCKS], DSP_BLOCK_FRAMES);   /* the guitar as it comes in */
++#endif
+   dsp_processor p = g_proc;
+   uint32_t load = g_dsp_load;
+   if (load) while ((uint32_t)(DWT->CYCCNT - start) < load) {}
+@@ -518,6 +543,16 @@ static void dsp_run_block(uint32_t b) {
+     if (hr < -240 || hr > 240) hr = 0;
+ #ifdef TONEX_A2_RUNTIME
+     const float *raw = dsp_fx_input(g_ring.in[idx]);   /* gate / compressor before the amp (same pointer while off) */
++    if (!g_drop_s.line) drop_init(&g_drop_s, &g_drop_line, &g_drop_low, &g_drop_work);
++    if (g_a2_stereo) g_drop_s.mix = 0.0f;              /* no fading out: with two amps there is no time for it */
++    if (drop_process(&g_drop_s, g_a2_stereo ? 0 : g_drop, raw, g_drop_out)) raw = g_drop_out;
++    if (g_a2_stereo) g_boost_s.mix = g_phaser_s.mix = 0.0f;
++    else if (g_stomp[0][0] || g_stomp[1][0] || g_boost_s.mix > 0.0f || g_phaser_s.mix > 0.0f) {
++      const volatile int16_t *bo = g_stomp[0], *ph = g_stomp[1];
++      if (raw != g_drop_out) { memcpy(g_drop_out, raw, sizeof g_drop_out); raw = g_drop_out; }
++      (void)boost_process(&g_boost_s, bo[0], bo[1], bo[2], g_drop_out);
++      (void)phaser_process(&g_phaser_s, ph[0], ph[1], ph[2], ph[3], g_drop_out);
++    }
+ #else
+     const float *raw = g_ring.in[idx];
+ #endif
+@@ -733,6 +768,7 @@ static bool dsp_a2_select(char k) {
+ #endif
+ 
+ #ifdef TONEX_A2_RUNTIME
++#include "bank_write.h"
+ #include "pedal_bank.h"
+ #include "pedal_controls_io.h"
+ #include "pedal_settings_fw.h"
+@@ -852,6 +888,7 @@ static void dsp_boot_command(char op) {
+ }
+ 
+ #ifdef TONEX_A2_RUNTIME
++#ifdef TONEX_PIN_PROBES   /* 2026-12-29: the pins are known; left out to make room for the doubler */
+ /* !sRCP: controls discovery. For each of IK's 12 timer pads: GPIO, no keeper, drive high
+  * 100 us then release and time the fall to 0; drive low 100 us, release, time the rise to 1
+  * (each max 4 ms). Reveals pots read by RC timing (time changes with the knob). Leaves the
+@@ -898,6 +935,7 @@ static void dsp_rc_probe(void) {
+   tud_cdc_write(line, (uint32_t)n); tud_cdc_write_flush();
+ }
+ 
++#endif
+ /* !sLDx: LED mapping. All 12 timer pads as GPIO outputs at their resting level (low, AD_B1_03
+  * high); x = 'a'..'l' flips that one pad, 'Z' flips all, 'z' = all resting. Control supply on. */
+ static void dsp_led_test(char x) {
+@@ -913,6 +951,7 @@ static void dsp_led_test(char x) {
+   }
+ }
+ 
++#ifdef TONEX_PIN_PROBES
+ /* !sRCQ: drive one timer pad high at a time (others low), read the analog pads. Finds
+  * multiplexer select lines (an ADC reading that changes with the selected pad). */
+ static void dsp_rc_select_probe(void) {
+@@ -948,6 +987,7 @@ static void dsp_rc_select_probe(void) {
+   for (unsigned k = 0; k < 12; k++) DSP_RC_PADS[k].g->GDIR &= ~(1u << DSP_RC_PADS[k].bit);   /* release */
+ }
+ #endif
++#endif
+ 
+ /* Returns true if the character belonged to a DSP command. */
+ static bool dsp_console(char c, char *pend, int *armed, char *wbuf, int *wn) {
+@@ -1034,9 +1074,11 @@ static bool dsp_console(char c, char *pend, int *armed, char *wbuf, int *wn) {
+   if (*pend == 's' && wbuf[0] == 'B' && wbuf[1] == 'T') dsp_boot_command(wbuf[2]);
+ #ifdef TONEX_A2_RUNTIME
+   if (*pend == 's' && wbuf[0] == 'L' && wbuf[1] == 'D') dsp_led_test(wbuf[2]);
++#ifdef TONEX_PIN_PROBES
+   if (*pend == 's' && wbuf[0] == 'R' && wbuf[1] == 'C' && wbuf[2] == 'P') dsp_rc_probe();
+   if (*pend == 's' && wbuf[0] == 'R' && wbuf[1] == 'C' && wbuf[2] == 'Q') dsp_rc_select_probe();
+ #endif
++#endif
+ #ifdef TONEX_A2_RUNTIME
+   if (*pend == 's' && wbuf[0] == 'C' && wbuf[1] == 'B') dsp_bank_command(wbuf[2]);
+   if (*pend == 's' && wbuf[0] == 'C' && wbuf[1] == 'T') dsp_ctl_command(wbuf[2]);
+@@ -1115,6 +1157,18 @@ static void dsp_spx_command(char c) {
+   g_spx_req_ms = tusb_time_millis_api();
+   g_spx_req = true;
+ }
++/* "TUN hz=8241" (0.01 Hz, 0 = no clear pitch) about 16 times a second while the tuner is on.
++ * Works in the spectrum's scratch memory: both run in the main loop, neither keeps anything there. */
++static void dsp_tuner_tick(uint32_t now) {
++  static uint32_t last;
++  if (!g_tuner || !g_a2_ok || (uint32_t)(now - last) < 60u) return;
++  last = now;
++  g_tuner_hz = tn_take(&g_tuner_in, g_spx_work.re) ? tn_find(g_spx_work.re, g_spx_work.im) : 0.0f;
++  if (!tud_cdc_connected()) return;
++  char line[24];
++  int n = snprintf(line, sizeof line, "TUN hz=%lu\r\n", (unsigned long)(g_tuner_hz * 100.0f + 0.5f));
++  if (tud_cdc_write_available() >= (uint32_t)n + 128u) { tud_cdc_write(line, (uint32_t)n); tud_cdc_write_flush(); }
++}
+ static void dsp_spx_send(const char *head, const uint8_t *bins) {
+   static const char hex[] = "0123456789abcdef";
+   __attribute__((section("NonCacheable"))) static char line[300];   /* OCRAM: the DTCM image is near its cap */
+diff --git a/fw/passthrough/eeprom_readonly.h b/fw/passthrough/eeprom_readonly.h
+index d7f9eb2..ac6c83e 100644
+--- a/fw/passthrough/eeprom_readonly.h
++++ b/fw/passthrough/eeprom_readonly.h
+@@ -86,7 +86,7 @@ static bool eeprom_cdc_send_inner(const char *text, uint32_t length) {
+   uint32_t started = tusb_time_millis_api(), sent = 0;
+   if (g_cdc_stalled) {
+     tud_task();
+-    if (tud_cdc_write_available() < length) { g_cdc_drops++; return false; }
++    if (tud_cdc_write_available() < (length < CFG_TUD_CDC_TX_BUFSIZE ? length : CFG_TUD_CDC_TX_BUFSIZE)) { g_cdc_drops++; return false; }
+     g_cdc_stalled = false;                       /* the host drained the buffer again */
+   }
+   while (sent < length) {
+diff --git a/fw/passthrough/kernel_lab.h b/fw/passthrough/kernel_lab.h
+index 2b7deac..fd8ede8 100644
+--- a/fw/passthrough/kernel_lab.h
++++ b/fw/passthrough/kernel_lab.h
+@@ -86,6 +86,7 @@ static void dsp_lab_bench(uint32_t mask) {
+   dsp_set_mode(g_dsp_mode, g_dsp_src);
+ }
+ /* Pipeline probes: each runs a 32x-unrolled pattern with interrupts off. */
++#ifdef TONEX_LAB_PROBE                 /* 3.4 KB of code: left out, the DTCM image is at its cap */
+ #define DSP_LAB_PROBE(label, body, clob...) do { \
+     uint32_t t0, t1; __disable_irq(); t0 = DWT->CYCCNT; \
+     __asm volatile(".rept 32\n" body ".endr\n" : : "r"(g_lab_out) : clob); \
+@@ -116,6 +117,7 @@ static void dsp_lab_probe(void) {
+   n += snprintf(line + n, sizeof line - (size_t)n, "\r\n");
+   dsp_lab_send(line, n);
+ }
++#endif
+ #include "reverb_check.h"
+ static void dsp_lab_reverb(void) {
+   if (!g_a2_ok) return;
+@@ -158,6 +160,8 @@ static void dsp_lab_command(const char *w) {          /* w = the 3 characters af
+   else if (w[0] == 'V' && w[1] == 'R' && w[2] == 'V') dsp_lab_reverb();
+   else if (w[0] == 'V' && w[1] == 'E' && w[2] == 'Q') dsp_lab_geq();
+   else if (w[0] == 'V' && w[1] == 'I' && w[2] == 'R') dsp_lab_ir();
++#ifdef TONEX_LAB_PROBE
+   else if (w[0] == 'V' && w[1] == 'P' && w[2] == 'R') dsp_lab_probe();
++#endif
+ }
+ 
+diff --git a/fw/passthrough/main.c b/fw/passthrough/main.c
+index 56b0b73..6f66a09 100644
+--- a/fw/passthrough/main.c
++++ b/fw/passthrough/main.c
+@@ -185,8 +185,10 @@ static const struct { TMR_Type *t; uint8_t ch; uint8_t gate; uint32_t mux, pad;
+   {TMR2, 2, 14, 0x401F8150u, 0x401F8340u}, {TMR2, 3, 14, 0x401F81A0u, 0x401F8390u},   // g B0_05,    h B1_09
+   {TMR4, 0,  8, 0x401F8160u, 0x401F8350u}, {TMR4, 1,  8, 0x401F8164u, 0x401F8354u},   // i B0_09,    j B0_10
+   {TMR4, 2,  8, 0x401F8168u, 0x401F8358u}, {TMR4, 3,  8, 0x401F81A8u, 0x401F8398u} }; // k B0_11,    l B1_11
++#ifdef TONEX_PIN_PROBES
+ static const struct { GPIO_Type *g; uint8_t bit; } QG[12] = {
+   {GPIO1,16},{GPIO1,17},{GPIO1,18},{GPIO1,19},{GPIO2,3},{GPIO2,4},{GPIO2,5},{GPIO2,25},{GPIO2,9},{GPIO2,10},{GPIO2,11},{GPIO2,27} };
++#endif
+ static const uint16_t qcmp[7] = {0, 1499, 749, 299, 149, 74, 36};   // off, 50k,100k,250k,500k,1M,2M (IPG 150 MHz)
+ static void qt_clock_d(unsigned k, unsigned fi, int strong) {
+   if (k >= 12 || fi >= 7) return;
+@@ -404,6 +406,9 @@ static bool ak_w(uint8_t r, uint8_t v) {
+   uint32_t status = LPI2C2->MSR;
+   bool ok = (status & LPI2C_MSR_SDF_MASK) && !(status & (LPI2C_MSR_NDF_MASK | LPI2C_MSR_ALF_MASK | LPI2C_MSR_FEF_MASK | LPI2C_MSR_PLTF_MASK));
+   if (!ok) g_codec_errors++;
++#ifdef TONEX_A2_RUNTIME
++  if (ok && r == 0x04) g_input_gain = (int8_t)((v >> 4) * 3 - 6);
++#endif
+   LPI2C2->MSR = 0x7F00u;
+   return ok;
+ }
+@@ -662,6 +667,7 @@ int main(void) {
+         }
+         continue;
+       }
++#ifdef TONEX_PIN_PROBES   /* 2026-12-29: the pins are known; left out to make room for the doubler */
+       if (pend == 'S') {                                   // "!Snnn": SION readback self-test on pad idx nnn
+         wbuf[wn++] = c;
+         if (wn == 3) {
+@@ -696,6 +702,7 @@ int main(void) {
+         }
+         pend = 0; armed = 0; continue;
+       }
++#endif
+       if (pend == 'T') {                                   // "!T" + pad letter a..l + freq digit 0..6
+         wbuf[wn++] = c;
+         if (wn == 2) { qt_clock((unsigned)(wbuf[0] - 'a'), (unsigned)(wbuf[1] - '0')); pend = 0; armed = 0; wn = 0; }
+@@ -757,8 +764,10 @@ int main(void) {
+       if (c == 'J') { pend = 'J'; wn = 0; continue; }
+       if (c == 'G') { pend = 'G'; wn = 0; continue; }
+       if (c == 'T') { pend = 'T'; wn = 0; continue; }
++#ifdef TONEX_PIN_PROBES
+       if (c == 'V') { pend = 'V'; wn = 0; continue; }
+       if (c == 'S') { pend = 'S'; wn = 0; continue; }
++#endif
+       if (c == 'N') { pend = 'N'; wn = 0; continue; }
+       if (c == 'B') { pend = 'B'; wn = 0; continue; }
+       if (c == 'n') {   // SNVS pads: mux/pad + GPIO5 regs
+@@ -824,6 +833,8 @@ int main(void) {
+     dsp_bank_tick(now);    // power-up amps: re-arm after a guard trip (max 5 per boot)
+     dsp_ir_tick();         // cab IRs: rebuild the spectra when the amps or IRs change
+     dsp_spx_tick(now);     // EQ view spectrum: one frame per editor request (!sSP1)
++    dsp_tuner_tick(now);   // tuner: pitch and report while it is on
++    dsp_keep_tick(now);    // started from flash: keep what changed
+     dsp_ctl_tick(now);     // pedal knobs, ALT and footswitch (pedal mode / !sCT1)
+ #endif
+ #endif
+diff --git a/fw/passthrough/pedal_bank.h b/fw/passthrough/pedal_bank.h
+index dd2793b..4e316f0 100644
+--- a/fw/passthrough/pedal_bank.h
++++ b/fw/passthrough/pedal_bank.h
+@@ -12,6 +12,7 @@ static uint32_t g_bank_mode, g_bank_count, g_bank_guard_seen, g_bank_rearms;
+ static uint32_t g_bank_crc;              /* header CRC of the loaded bank: pedal settings key */
+ static bool g_ctl_bypass;                /* pedal ALT+tap bypass (controls) */
+ static bool ak_w(uint8_t r, uint8_t v);
++static int8_t g_input_gain;              /* dB, follows every write of codec register 4 */
+ static void dsp_output_hd(int32_t hd) {
+   int32_t dac_hd = hd <= 0 ? hd : hd - 12;
+   int32_t reg = 0x18 - dac_hd;
+diff --git a/fw/passthrough/pedal_controls_io.h b/fw/passthrough/pedal_controls_io.h
+index b05e503..8320dbb 100644
+--- a/fw/passthrough/pedal_controls_io.h
++++ b/fw/passthrough/pedal_controls_io.h
+@@ -41,7 +41,7 @@ static pc_pickup g_pick[4];
+ static unsigned g_layer;                         /* PC_LAYER_NORMAL / _A / _B */
+ static float g_vol_target_db, g_vol_cur_db;
+ static int g_bass_hd, g_treble_hd;               /* normal layer: both amps */
+-static int g_amp_bass_t[2], g_amp_treble_t[2];   /* amp layers, 0.1 dB */
++static int g_amp_bass_t[2], g_amp_treble_t[2], g_amp_mid_t[2];   /* amp layers, 0.1 dB */
+ static bool g_frozen;                            /* freeze mode: knobs ignored (ALT held 3 s) */
+ static uint32_t g_freeze_ref[4];                 /* knob positions for the "moved while frozen" flash */
+ static pc_flash g_flash;
+@@ -49,17 +49,26 @@ static const uint8_t DSP_KNOB_CH[4] = {4, 10, 9, 3};   /* big, left, middle, rig
+ static bool dsp_ctl_footswitch(void) { return ((GPIO1->PSR >> 4) & 1u) && !((GPIO2->PSR >> 24) & 1u); }
+ static bool dsp_ctl_alt(void) { return !((GPIO3->PSR >> 4) & 1u); }
+ static int dsp_clamp_hd(int v, int lim) { return v > lim ? lim : v < -lim ? -lim : v; }
++/* Tuner (fw/dsp/tuner.h): 0 off, 1 muted, 2 the sound passes. Works without a capture too. */
++static void dsp_tuner_set(unsigned mode) {
++  if (g_tuner == mode) return;
++  if (!g_tuner) { tn_reset(&g_tuner_in); g_tuner_hz = 0.0f; __DSB(); }   /* PendSV isn't feeding it while off */
++  g_tuner = mode;
++}
+ static void dsp_ctl_eq(void) {
+   unsigned left = g_a2_stereo ? 0u : (g_a2_selected & 1u);           /* amp feeding each channel */
+   /* totals in 0.1 dB: normal layer (half-dB knobs) + the amp's own (0.1 dB), +-18 dB */
+   int lb = dsp_clamp_hd(5 * g_bass_hd + g_amp_bass_t[left], 180), lt = dsp_clamp_hd(5 * g_treble_hd + g_amp_treble_t[left], 180);
+   int rb = dsp_clamp_hd(5 * g_bass_hd + g_amp_bass_t[1], 180), rt = dsp_clamp_hd(5 * g_treble_hd + g_amp_treble_t[1], 180);
+-  bool on = lb || lt || (g_a2_stereo && (rb || rt));
++  int lm = g_amp_mid_t[left], rm = g_amp_mid_t[1];
++  bool on = lb || lm || lt || (g_a2_stereo && (rb || rm || rt));
+   if (on) {
+     unsigned next = (g_eq_cur & 1u) ^ 1u;
+     pc_shelf(&g_eq_set[next][0].bass, false, PC_BASS_HZ, 0.1f * (float)lb, (float)g_rate);
++    pc_peak(&g_eq_set[next][0].mid, PC_MID_HZ, PC_MID_Q, 0.1f * (float)lm, (float)g_rate);
+     pc_shelf(&g_eq_set[next][0].treble, true, PC_TREBLE_HZ, 0.1f * (float)lt, (float)g_rate);
+     pc_shelf(&g_eq_set[next][1].bass, false, PC_BASS_HZ, 0.1f * (float)rb, (float)g_rate);
++    pc_peak(&g_eq_set[next][1].mid, PC_MID_HZ, PC_MID_Q, 0.1f * (float)rm, (float)g_rate);
+     pc_shelf(&g_eq_set[next][1].treble, true, PC_TREBLE_HZ, 0.1f * (float)rt, (float)g_rate);
+     if (!g_eq_on) memset(g_eq_st, 0, sizeof g_eq_st);       /* PendSV is not using it while off */
+     __DSB(); g_eq_cur = next; __DSB();
+@@ -129,8 +138,11 @@ static void dsp_ctl_select(unsigned mode) {      /* 1 A, 2 B, 3 stereo */
+   if (mode) dsp_set_mode(1, 0);
+   dsp_ctl_eq();                                   /* the amp per channel may have changed */
+ }
+-static void dsp_ctl_cycle(void) {
+-  unsigned next = pc_next_mode(g_bank_mode, g_a2_slots.slots[0].valid, g_a2_slots.slots[1].valid);
++static bool g_foot_stomp;                         /* a tap turns the sound on and off instead of changing captures */
++static void dsp_ctl_bypass(void);
++static void dsp_ctl_tap(void) {
++  if (g_foot_stomp) { dsp_ctl_bypass(); return; }
++  unsigned next = pc_other_amp(g_bank_mode, g_a2_slots.slots[0].valid, g_a2_slots.slots[1].valid);
+   if (!next || (next == g_bank_mode && !g_ctl_bypass)) return;
+   g_control_chg++;
+   g_ctl_bypass = false;
+diff --git a/fw/passthrough/pedal_fx.h b/fw/passthrough/pedal_fx.h
+index 8fa2efc..808fefb 100644
+--- a/fw/passthrough/pedal_fx.h
++++ b/fw/passthrough/pedal_fx.h
+@@ -173,6 +173,15 @@ static void dsp_fx_output(unsigned idx) {
+     if (own2) geq_process(q, &g_geq_s[2], g_ring.out2[idx], DSP_BLOCK_FRAMES);
+   }
+   if (spx) { dsp_spx_put(1, g_ring.out[idx]); g_spx_w += DSP_BLOCK_FRAMES; }
++  if (two_amps) { g_dbl_s.mix = 0.0f; g_dbl_s.line = NULL; }
++  else if (dbl_process(&g_dbl_s, &g_dbl_line, g_dbl[0], g_dbl[1], g_dbl[2], g_dbl[3], g_ring.in[idx], g_ring.out[idx], g_ring.out2[idx])) own2 = ir_wide = true;
++  if (two_amps) g_chorus_s.line.mix = g_delay_s.line.mix = 0.0f;
++  else {
++    const volatile int16_t *c = g_stomp[2], *d = g_stomp[3];
++    float *l = g_ring.out[idx], *r = own2 ? g_ring.out2[idx] : NULL;
++    (void)chorus_process(&g_chorus_s, g_chorus_line, c[0], c[1], c[2], c[3], l, r);
++    (void)delay_process(&g_delay_s, g_delay_line, d[0], d[1], d[2], d[3], d[4], l, r);
++  }
+   const bool want_wide = g_rev_on || ir_wide;
+   if (g_rev_on || (!two_amps && (ir_wide || g_fx_wide_count))) {
+     if (!own2) memcpy(g_ring.out2[idx], g_ring.out[idx], sizeof g_ring.out2[idx]);   /* mono amp -> both sides */
+diff --git a/fw/passthrough/pedal_leds.h b/fw/passthrough/pedal_leds.h
+index eb9eacd..c68bbc9 100644
+--- a/fw/passthrough/pedal_leds.h
++++ b/fw/passthrough/pedal_leds.h
+@@ -23,7 +23,11 @@ static void dsp_led_tick(uint32_t now) {
+   pc_rgb f[4];
+   uint32_t hold = g_fs.stable && !g_fs.hold_fired && !g_fs.alt_seen ? now - g_fs.press_at : 0u;   /* ToneX warning: footswitch alone */
+   pc_led_frame(f, g_bank_mode, g_ctl_bypass, g_layer, hold, now);
+-  pc_flash_apply(&g_flash, f, g_bank_mode, now);
++  if (g_tuner) {
++    pc_rgb warn = f[3];
++    tn_leds(f, g_tuner_hz, (float)g_tuner_ref, g_tuner == 2u, now);
++    if (hold >= PC_HOLD_WARN_MS) f[3] = warn;
++  } else pc_flash_apply(&g_flash, f, g_bank_mode, now);
+   for (unsigned i = 0; i < 4; i++) {
+     const uint8_t c[3] = {f[i].r, f[i].g, f[i].b};
+     for (unsigned j = 0; j < 3; j++) dsp_led_out(DSP_LED_PAD[i][j], (uint8_t)(c[j] * DSP_LED_LEVEL / 255u));
+@@ -60,7 +64,7 @@ static void dsp_ctl_start(void) {
+ static void dsp_ctl_stop(void) {
+   g_control_chg++;
+   g_ctl_on = false; g_vol_gain = 1.0f; g_eq_on = false; g_bass_hd = g_treble_hd = 0; g_a2_trim_hd = 0;
+-  g_amp_bass_t[0] = g_amp_bass_t[1] = g_amp_treble_t[0] = g_amp_treble_t[1] = 0; g_layer = PC_LAYER_NORMAL;
++  g_amp_bass_t[0] = g_amp_bass_t[1] = g_amp_treble_t[0] = g_amp_treble_t[1] = g_amp_mid_t[0] = g_amp_mid_t[1] = 0; g_layer = PC_LAYER_NORMAL;
+   g_frozen = false;
+ }
+ static void dsp_ctl_tick(uint32_t now) {
+@@ -72,10 +76,13 @@ static void dsp_ctl_tick(uint32_t now) {
+   if (ev == PC_EV_HOLD) dsp_boot_command('T');                    /* ToneX for this session */
+   else if (ev == PC_EV_ALT_HOLD)                                   /* save settings (green / red flashes) */
+     pc_flash_start(&g_flash, dsp_ps_gesture_save() == PS_SAVE_OK ? PC_FLASH_SAVED : PC_FLASH_SAVE_FAIL, now);
++  else if (ev == PC_EV_LONG) { dsp_tuner_set(g_tuner ? 0u : 1u); g_control_chg++; }
++  else if (g_tuner) { if (ev == PC_EV_TAP) { dsp_tuner_set(0); g_control_chg++; } }
+   else if (ev == PC_EV_ALT_TAP) dsp_ctl_bypass();
+-  else if (ev == PC_EV_TAP) dsp_ctl_cycle();
++  else if (ev == PC_EV_TAP) dsp_ctl_tap();
+   int aev = pc_alt_event(&g_altb, alt, fs, now);
+-  if (aev == PC_ALT_HOLD) dsp_ctl_freeze(!g_frozen, now);
++  if (g_tuner) { if (aev == PC_ALT_TAP) { dsp_tuner_set(3u - g_tuner); g_control_chg++; } }
++  else if (aev == PC_ALT_HOLD) dsp_ctl_freeze(!g_frozen, now);
+   else if (aev == PC_ALT_TAP && !g_ctl_bypass && !g_frozen) dsp_ctl_set_layer(pc_next_layer(g_layer, g_bank_mode));
+   unsigned k = rr++ & 3u;                                           /* each knob every 20 ms */
+   if (pc_knob_accept(&g_knob[k], dsp_adc_read(DSP_KNOB_CH[k]))) {
+@@ -83,12 +90,17 @@ static void dsp_ctl_tick(uint32_t now) {
+     else if (pc_freeze_moved(&g_freeze_ref[k], g_knob[k]) && g_flash.kind == PC_FLASH_NONE)
+       pc_flash_start(&g_flash, PC_FLASH_NUDGE, now);
+   }
+-  float t = g_vol_target_db < -60.0f ? -60.0f : g_vol_target_db, c = g_vol_cur_db;
+-  if (c < t) c = c + 0.5f > t ? t : c + 0.5f;          /* ramp <= 0.5 dB per 5 ms */
+-  else if (c > t) c = c - 0.5f < t ? t : c - 0.5f;
++  static bool quick;                                    /* the tuner's mute: 100 ms each way, no click */
++  const bool mute = g_tuner == 1u;
++  float t = mute || g_vol_target_db < -60.0f ? -60.0f : g_vol_target_db, c = g_vol_cur_db;
++  if (mute) quick = true;
++  const float step = quick ? 3.0f : 0.5f;
++  if (c < t) c = c + step > t ? t : c + step;          /* ramp <= 0.5 dB per 5 ms */
++  else if (c > t) c = c - step < t ? t : c - step;
++  else if (!mute) quick = false;
+   if ((int)(c * 10.0f) != (int)(g_vol_cur_db * 10.0f)) g_control_chg++;
+   g_vol_cur_db = c;
+-  g_vol_gain = (g_vol_target_db <= PC_MUTE_DB && c <= -60.0f) ? 0.0f : pc_db_to_gain(c);
++  g_vol_gain = ((mute || g_vol_target_db <= PC_MUTE_DB) && c <= -60.0f) ? 0.0f : pc_db_to_gain(c);
+   dsp_led_tick(now);
+ }
+ static void dsp_ctl_command(char op) {
+diff --git a/fw/passthrough/pedal_settings_fw.h b/fw/passthrough/pedal_settings_fw.h
+index 33c9a8f..64382a7 100644
+--- a/fw/passthrough/pedal_settings_fw.h
++++ b/fw/passthrough/pedal_settings_fw.h
+@@ -12,6 +12,8 @@
+  * Real flash: armed automatically when the pedal boots from flash (pedal mode, since 2026-12-01 after the
+  * supervised test passed); RAM test sessions stay disarmed unless !sPSA. See docs/EDITOR.md.
+  *   !sNOR   init the ROM NOR driver only (no write); RAM sessions need it before flash reads
++ *   !sPSB   save captures, cab IRs and settings to the RAM stand-in    !sPSG  the same to flash (armed)
++ *   Booted from flash, that happens by itself 3 s after the last change (dsp_keep_tick).
+  *   !sPSA   arm real-flash saves for this session      !sPSF  save to flash (needs to be armed) */
+ #define DSP_PS_FLASH ((const uint8_t *)0x60180000u + PS_BANK_OFFSET)
+ #define DSP_PS_RAM ((uint8_t *)0x20260000u + PS_BANK_OFFSET)
+@@ -33,6 +35,7 @@ static bool dsp_param_get(unsigned id, int *v) {
+     case PP_A_DRIVE: case PP_B_DRIVE: *v = g_slot_in_t[amp]; return true;
+     case PP_A_BASS: case PP_B_BASS: *v = dsp_clamp_hd(g_amp_bass_t[amp], 120); return true;
+     case PP_A_TREBLE: case PP_B_TREBLE: *v = dsp_clamp_hd(g_amp_treble_t[amp], 120); return true;
++    case PP_A_MID: case PP_B_MID: *v = g_amp_mid_t[amp]; return true;
+     case PP_GATE_ON: *v = g_gate_on; return true;
+     case PP_GATE_THR: *v = g_gate_thr; return true;
+     case PP_GATE_RANGE: *v = g_gate_range; return true;
+@@ -56,8 +59,16 @@ static bool dsp_param_get(unsigned id, int *v) {
+     case PP_EQ_HC: *v = g_geq_hc; return true;
+     case PP_IR_ON: *v = g_ir_on; return true;
+     case PP_IR_MIX: *v = g_ir_mix; return true;
++    case PP_TUNER: *v = (int)g_tuner; return true;
++    case PP_TUNER_REF: *v = g_tuner_ref; return true;
++    case PP_DROP: *v = g_drop; return true;
++    case PP_FOOT: *v = g_foot_stomp; return true;
++    case PP_INPUT_GAIN: *v = g_input_gain; return true;
++    case PP_COLOUR_A: case PP_COLOUR_B: *v = pc_colour[id - PP_COLOUR_A]; return true;
++    case PP_DBL_ON: case PP_DBL_TIGHT: case PP_DBL_WIDTH: case PP_DBL_LEVEL: *v = g_dbl[id - PP_DBL_ON]; return true;
+     case PP_IR_A_LEVEL: case PP_IR_B_LEVEL: *v = g_ir_level[id - PP_IR_A_LEVEL]; return true;
+     default:
++      if (id >= PP_BOOST_ON && id <= PP_DELAY_TONE && pp_find(id)) { *v = g_stomp[(id - PP_BOOST_ON) >> 3][id & 7u]; return true; }
+       if (id >= PP_EQ_B31 && id <= PP_EQ_B16K) { *v = g_geq_gain[id - PP_EQ_B31]; return true; }
+       return false;
+   }
+@@ -76,6 +87,7 @@ static bool dsp_param_set(unsigned id, int v) {
+     case PP_A_DRIVE: case PP_B_DRIVE: g_slot_in_t[amp] = (int16_t)v; break;
+     case PP_A_BASS: case PP_B_BASS: g_amp_bass_t[amp] = v; dsp_ctl_eq(); break;
+     case PP_A_TREBLE: case PP_B_TREBLE: g_amp_treble_t[amp] = v; dsp_ctl_eq(); break;
++    case PP_A_MID: case PP_B_MID: g_amp_mid_t[amp] = v; dsp_ctl_eq(); break;
+     case PP_BYPASS: if ((v != 0) != g_ctl_bypass) dsp_ctl_bypass(); if ((v != 0) != g_ctl_bypass) return false; break;
+     case PP_REV_TYPE: return true;             /* reserved (was the spring): only 0 is valid, nothing to do */
+     case PP_GATE_ON: dsp_fx_enable(0u, v != 0); break;
+@@ -99,10 +111,18 @@ static bool dsp_param_set(unsigned id, int v) {
+     case PP_EQ_LC_HZ: g_geq_lc_hz = (int16_t)v; dsp_fx_update(); break;
+     case PP_EQ_HC_ON: g_geq_hc_on = v != 0; dsp_fx_update(); break;
+     case PP_EQ_HC: g_geq_hc = (int16_t)v; dsp_fx_update(); break;
++    case PP_TUNER: dsp_tuner_set((unsigned)v); break;
++    case PP_TUNER_REF: g_tuner_ref = (int16_t)v; break;
++    case PP_DROP: g_drop = v; break;
++    case PP_FOOT: g_foot_stomp = v != 0; break;
++    case PP_COLOUR_A: case PP_COLOUR_B: pc_colour[id - PP_COLOUR_A] = (uint8_t)v; break;
++    case PP_DBL_ON: case PP_DBL_TIGHT: case PP_DBL_WIDTH: case PP_DBL_LEVEL: g_dbl[id - PP_DBL_ON] = (uint8_t)v; break;
++    case PP_INPUT_GAIN: if (old != v && !ak_w(0x04, (uint8_t)(((v + 6) / 3) << 4 | 2))) return false; break;   /* low half: the unused input */
+     case PP_IR_ON: g_ir_on = v != 0; dsp_ir_tick(); break;
+     case PP_IR_MIX: g_ir_mix = (int8_t)v; dsp_ir_gains(); break;
+     case PP_IR_A_LEVEL: case PP_IR_B_LEVEL: g_ir_level[id - PP_IR_A_LEVEL] = (int16_t)v; dsp_ir_gains(); break;
+     default:
++      if (id >= PP_BOOST_ON && id <= PP_DELAY_TONE) { g_stomp[(id - PP_BOOST_ON) >> 3][id & 7u] = (int16_t)v; break; }
+       if (id >= PP_EQ_B31 && id <= PP_EQ_B16K) { g_geq_gain[id - PP_EQ_B31] = (int16_t)v; dsp_fx_update(); break; }
+       return false;
+   }
+@@ -111,7 +131,8 @@ static bool dsp_param_set(unsigned id, int v) {
+   return true;
+ }
+ static void dsp_param_report(void) {
+-  char line[512]; int n = snprintf(line, sizeof line, "PRM");     /* ~40 params x up to 9 chars */
++  __attribute__((section("NonCacheable"))) static char line[720];   /* 78 params x up to 9 chars, off the stack */
++  int n = snprintf(line, sizeof line, "PRM");
+   for (size_t i = 0; i < PP_COUNT; i++) {
+     int v;
+     if (dsp_param_get(pp_defs[i].id, &v)) n += snprintf(line + n, sizeof line - (size_t)n, " %02x=%d", pp_defs[i].id, v);
+@@ -134,7 +155,7 @@ static bool dsp_ps_apply(const uint8_t *area) {
+       unsigned id = pp_defs[i].id;
+       bool sw = id == PP_GATE_ON || id == PP_COMP_ON || id == PP_REV_ON || id == PP_EQ_ON || id == PP_IR_ON;
+       int v = ps_param_value(&st, &pp_defs[i]);
+-      if (id != PP_MODE && id != PP_BYPASS && sw == (pass == 1u)) (void)dsp_param_set(id, v);
++      if (id != PP_MODE && pp_is_saved(id) && sw == (pass == 1u)) (void)dsp_param_set(id, v);
+     }
+   int16_t m;
+   if (ps_get(&st, PP_MODE, &m)) (void)dsp_param_set(PP_MODE, m);
+@@ -148,7 +169,7 @@ static int dsp_ps_save(const ps_flash *f) {
+   st.bank_crc = g_bank_crc;
+   for (size_t i = 0; i < PP_COUNT; i++) {
+     int v;
+-    if (pp_defs[i].id == PP_BYPASS) continue;                     /* every power-up starts un-bypassed */
++    if (!pp_is_saved(pp_defs[i].id)) continue;                    /* every power-up starts un-bypassed */
+     if (dsp_param_get(pp_defs[i].id, &v) && pp_valid(pp_defs[i].id, v)) (void)ps_put(&st, pp_defs[i].id, (int16_t)v);
+   }
+   g_ps_result = ps_save(f, &st);
+@@ -185,7 +206,7 @@ typedef struct {
+   const dsp_rom_nor_if *flexSpiNorDriver; const uint32_t *reserved1[5];
+ } dsp_rom_tree;
+ #define DSP_ROM_TREE ((const dsp_rom_tree *)*(const uint32_t *)0x0020001Cu)
+-#define DSP_PS_FLASH_OFF (0x180000u + PS_BANK_OFFSET)          /* flash offset of the settings area */
++#define DSP_BANK_FLASH_OFF 0x180000u
+ static flexspi_nor_config_t g_nor_cfg;
+ static int g_nor_state;          /* 0 not tried, 1 ready, <0 failed step */
+ static bool g_ps_armed;          /* real-flash saves allowed: set at a flash boot (pedal mode) or by !sPSA */
+@@ -205,30 +226,86 @@ static int dsp_nor_init(void) {
+   if (g_nor_cfg.pageSize != 256u || g_nor_cfg.sectorSize != PS_SECTOR) return g_nor_state = -3;
+   return g_nor_state = 1;
+ }
+-static bool dsp_ps_nor_erase(void *ctx, uint32_t off) {
++/* Offsets here are from the bank's start; nothing outside its 64 KB can be reached. */
++static bool dsp_bank_nor_erase(void *ctx, uint32_t off) {
+   (void)ctx;
+-  if (!g_ps_armed || dsp_nor_init() != 1 || off % PS_SECTOR || off >= PS_AREA) return false;
++  if (!g_ps_armed || dsp_nor_init() != 1 || off % PS_SECTOR || off >= A2_BANK_REGION) return false;
++  CDC_WAIT_FEED();                                            /* a sector can take 0.4 s, the watchdog 8 */
+   const dsp_rom_nor_if *d = DSP_ROM_TREE->flexSpiNorDriver;
+-  bool ok = d->erase(0u, &g_nor_cfg, DSP_PS_FLASH_OFF + off, PS_SECTOR) == kStatus_Success;
++  bool ok = d->erase(0u, &g_nor_cfg, DSP_BANK_FLASH_OFF + off, PS_SECTOR) == kStatus_Success;
+   d->clear_cache(0u);
+   return ok;
+ }
+-static bool dsp_ps_nor_program(void *ctx, uint32_t off, const uint8_t *p, uint32_t n) {
++static bool dsp_bank_nor_program(void *ctx, uint32_t off, const uint8_t *p, uint32_t n) {
+   (void)ctx;
+-  if (!g_ps_armed || dsp_nor_init() != 1 || off + n > PS_AREA || (off & 255u) + n > 256u) return false;
++  if (!g_ps_armed || dsp_nor_init() != 1 || off >= A2_BANK_REGION || (off & 255u) + n > 256u) return false;
+   static uint32_t page[64];                                   /* one 256-byte page, 0xFF = leave as is */
+   memset(page, 0xFF, sizeof page);
+   memcpy((uint8_t *)page + (off & 255u), p, n);
+   const dsp_rom_nor_if *d = DSP_ROM_TREE->flexSpiNorDriver;
+-  bool ok = d->program(0u, &g_nor_cfg, DSP_PS_FLASH_OFF + (off & ~255u), page) == kStatus_Success;
++  bool ok = d->program(0u, &g_nor_cfg, DSP_BANK_FLASH_OFF + (off & ~255u), page) == kStatus_Success;
+   d->clear_cache(0u);
+   return ok;
+ }
++static bool dsp_ps_nor_erase(void *ctx, uint32_t off) { return off < PS_AREA && dsp_bank_nor_erase(ctx, PS_BANK_OFFSET + off); }
++static bool dsp_ps_nor_program(void *ctx, uint32_t off, const uint8_t *p, uint32_t n) {
++  return off < PS_AREA && dsp_bank_nor_program(ctx, PS_BANK_OFFSET + off, p, n);
++}
++#define DSP_BANK_RAM_WRITE ((uint8_t *)0x20260000u)
++static bool dsp_bank_ram_erase(void *ctx, uint32_t off) { (void)ctx; memset(DSP_BANK_RAM_WRITE + off, 0xFF, PS_SECTOR); return true; }
++static bool dsp_bank_ram_program(void *ctx, uint32_t off, const uint8_t *p, uint32_t n) {
++  (void)ctx; memcpy(DSP_BANK_RAM_WRITE + off, p, n); return true;
++}
+ 
+ static const ps_flash g_ps_ram = {NULL, DSP_PS_RAM, dsp_ps_ram_erase, dsp_ps_ram_program};
+ static const ps_flash g_ps_nor = {NULL, DSP_PS_FLASH, dsp_ps_nor_erase, dsp_ps_nor_program};
+ /* ALT + footswitch held 2 s: same as the editor's Save settings (real flash only once armed). */
+ static int dsp_ps_gesture_save(void) { return dsp_ps_save(g_ps_armed ? &g_ps_nor : &g_ps_ram); }
++
++/* ---- keeping everything ---- */
++static const ps_flash g_bank_ram = {NULL, DSP_BANK_RAM_TEST, dsp_bank_ram_erase, dsp_bank_ram_program};
++static const ps_flash g_bank_nor = {NULL, DSP_BANK_FLASH, dsp_bank_nor_erase, dsp_bank_nor_program};
++__attribute__((section("NonCacheable"))) static bw_image g_bw;       /* OCRAM: thread mode only */
++static int g_keep_result = -1;           /* last BW_*, -1 none */
++static int dsp_keep(bool real) {
++  if (real && dsp_nor_init() != 1) return g_keep_result = BW_ERASE;
++  g_keep_result = bw_build(&g_bw, &g_a2_slots, &g_ir_store) ? bw_save(real ? &g_bank_nor : &g_bank_ram, &g_bw) : BW_DAMAGED;
++  if (g_keep_result > BW_SAME) return g_keep_result;
++  if (g_bank_result != A2_BANK_OK) g_bank_guard_seen = g_dsp_guard;      /* only what trips from now on re-arms */
++  g_bank_result = A2_BANK_OK; g_bank_crc = g_bw.bank_crc; g_bank_count = g_bw.count;
++  (void)dsp_ps_save(real ? &g_ps_nor : &g_ps_ram);
++  return g_keep_result;
++}
++/* What would be kept, as one number. */
++static uint32_t dsp_keep_state(void) {
++  uint32_t h = 2166136261u;
++#define KEEP_MIX(x) (h = (h ^ (uint32_t)(x)) * 16777619u)
++  for (size_t i = 0; i < PP_COUNT; i++) {
++    int v = 0;
++    if (pp_is_saved(pp_defs[i].id) && dsp_param_get(pp_defs[i].id, &v)) KEEP_MIX(v + 32768 * (int)(i + 1u));
++  }
++  for (unsigned k = 0; k < NAM_A2_SLOTS; k++) {
++    const a2_slot *s = &g_a2_slots.slots[k];
++    KEEP_MIX(s->valid); KEEP_MIX(s->crc); KEEP_MIX(s->meta.balance);
++    for (const char *c = s->meta.name; *c; c++) KEEP_MIX(*c);
++    KEEP_MIX(g_ir_store.slots[k].valid); KEEP_MIX(g_ir_store.slots[k].crc);
++  }
++#undef KEEP_MIX
++  return h;
++}
++/* Only for a pedal that started by itself: 3 s after the last change of anything that is kept. */
++static void dsp_keep_tick(uint32_t now) {
++  static bool started;
++  static uint32_t looked, since, seen, kept;
++  if (!g_ps_armed || (started && (uint32_t)(now - looked) < 250u) || g_a2_slots.phase || g_ir_store.phase) return;
++  looked = now;
++  uint32_t state = dsp_keep_state();
++  if (!started) { started = true; seen = kept = state; return; }
++  if (state != seen) { seen = state; since = now; return; }
++  if (state == kept || (uint32_t)(now - since) < 3000u) return;
++  kept = state;                                                 /* a failure isn't tried again and again */
++  (void)dsp_keep(true);
++}
+ static void dsp_ps_command(char op) {
+   const ps_flash *const ram = &g_ps_ram, *const nor = &g_ps_nor;
+   bool applied = false;
+@@ -237,22 +314,24 @@ static void dsp_ps_command(char op) {
+   else if (op == 'E') { memset(DSP_PS_RAM, 0xFF, PS_AREA); g_ps_result = -1; }
+   else if (op == 'R') applied = dsp_ps_apply(DSP_PS_RAM);
+   else if (op == 'L') applied = dsp_ps_apply(DSP_PS_FLASH);
++  else if (op == 'B') (void)dsp_keep(false);
++  else if (op == 'G') { (void)dsp_keep(true); took = DWT->CYCCNT - t0; }
+   else if (op == 'A') g_ps_armed = true;
+   else if (op == 'F') { (void)dsp_ps_save(nor); took = DWT->CYCCNT - t0; }
+   else if (op == 'T' || op == 'Z') {
+     static const int16_t pat[4] = {31, -23, -40, 57};             /* A bass, A treble, B bass, B treble (0.1 dB) */
+     for (unsigned a = 0; a < 2; a++) {
+-      g_amp_bass_t[a] = op == 'T' ? pat[2 * a] : 0; g_amp_treble_t[a] = op == 'T' ? pat[2 * a + 1] : 0;
++      g_amp_bass_t[a] = op == 'T' ? pat[2 * a] : 0; g_amp_treble_t[a] = op == 'T' ? pat[2 * a + 1] : 0; g_amp_mid_t[a] = 0;
+       if (op == 'Z') g_slot_out_t[a] = g_slot_in_t[a] = 0;
+     }
+-    dsp_ctl_cycle();                                              /* the footswitch's mode cycle */
++    dsp_ctl_tap();                                                /* the footswitch */
+     dsp_ctl_eq();
+   }
+   ps_settings f, r;
+   int fi = ps_latest(DSP_PS_FLASH, &f), ri = ps_latest(DSP_PS_RAM, &r);
+   char line[240];
+-  int n = snprintf(line, sizeof line, "PS op=%c save=%d applied=%d seq=%lu bank=%08lx flash=%d/%lu ram=%d/%lu "
+-                   "A=%d/%d/%d/%d B=%d/%d/%d/%d mode=%lu armed=%d nor=%d took_us=%lu\r\n", op, g_ps_result, applied ? 1 : 0,
++  int n = snprintf(line, sizeof line, "PS op=%c keep=%d save=%d applied=%d seq=%lu bank=%08lx flash=%d/%lu ram=%d/%lu "
++                   "A=%d/%d/%d/%d B=%d/%d/%d/%d mode=%lu armed=%d nor=%d took_us=%lu\r\n", op, g_keep_result, g_ps_result, applied ? 1 : 0,
+                    (unsigned long)g_ps_seq, (unsigned long)g_bank_crc, fi, fi >= 0 ? (unsigned long)f.seq : 0ul, ri,
+                    ri >= 0 ? (unsigned long)r.seq : 0ul,
+                    g_slot_out_t[0], g_slot_in_t[0], g_amp_bass_t[0], g_amp_treble_t[0],      /* 0.1 dB */
+diff --git a/fw/tonex_dtcm.ld b/fw/tonex_dtcm.ld
+index 609dd55..75dbd2a 100644
+--- a/fw/tonex_dtcm.ld
++++ b/fw/tonex_dtcm.ld
+@@ -55,11 +55,12 @@ SECTIONS
+   .itcm_bss (NOLOAD) : { . = ALIGN(8); *(.itcm_bss .itcm_bss.*) } > m_itcm
+ 
+   .bss : { . = ALIGN(4); __START_BSS = .; __bss_start__ = .; *(.bss) *(.bss*) *(COMMON) . = ALIGN(4); __bss_end__ = .; __END_BSS = .; } > m_core
+-  .heap : { . = ALIGN(8); __end__ = .; PROVIDE(end = .); __HeapBase = .; . += HEAP_SIZE; __HeapLimit = .; __heap_limit = .; } > m_core
++  /* In OCRAM (2026-12-29): the fast memory is needed for code, and nothing in the audio path allocates. */
++  .heap (NOLOAD) : { . = ALIGN(8); __end__ = .; PROVIDE(end = .); __HeapBase = .; . += HEAP_SIZE; __HeapLimit = .; __heap_limit = .; } > m_ncache
+   .stack : { . = ALIGN(8); . += STACK_SIZE; } > m_core
+ 
+   __StackTop = ORIGIN(m_core) + LENGTH(m_core);
+   __StackLimit = __StackTop - STACK_SIZE;
+   PROVIDE(__stack = __StackTop);
+-  ASSERT(__StackLimit >= __HeapLimit, "region m_core overflowed with stack and heap")
++  ASSERT(__StackLimit >= __bss_end__, "region m_core overflowed with stack and heap")
+ }
+diff --git a/tools/build_audio.py b/tools/build_audio.py
+index 9323e8c..5d13e68 100644
+--- a/tools/build_audio.py
++++ b/tools/build_audio.py
+@@ -73,7 +73,7 @@ def main():
+         sources += [ROOT/'fw/dsp/nam_lstm.h',ROOT/'fw/dsp/nam_synth.h',ROOT/'fw/dsp/_build/nam_fixture.h']
+     runtime_a2 = args.dsp_a2 == Path('runtime')
+     if runtime_a2:
+-        sources += [ROOT/'fw/dsp/nam_a2.h',ROOT/'fw/dsp/a2_upload.h',ROOT/'fw/dsp/a2_bank.h',ROOT/'fw/dsp/pedal_controls.h',ROOT/'fw/dsp/pedal_settings.h',ROOT/'fw/dsp/pedal_params.h',ROOT/'fw/dsp/dynamics.h',ROOT/'fw/dsp/geq.h',ROOT/'fw/dsp/geq_check.h',ROOT/'fw/dsp/ir_conv.h',ROOT/'fw/dsp/ir_store.h',ROOT/'fw/dsp/ir_check.h',ROOT/'fw/dsp/reverb.h',ROOT/'fw/dsp/reverb_check.h',ROOT/'fw/dsp/fx_math.h',ROOT/'fw/dsp/spectrum.h',ROOT/'fw/passthrough/a2_runtime.h']
++        sources += [ROOT/'fw/dsp/nam_a2.h',ROOT/'fw/dsp/a2_upload.h',ROOT/'fw/dsp/a2_bank.h',ROOT/'fw/dsp/pedal_controls.h',ROOT/'fw/dsp/pedal_settings.h',ROOT/'fw/dsp/pedal_params.h',ROOT/'fw/dsp/dynamics.h',ROOT/'fw/dsp/geq.h',ROOT/'fw/dsp/geq_check.h',ROOT/'fw/dsp/ir_conv.h',ROOT/'fw/dsp/ir_store.h',ROOT/'fw/dsp/bank_write.h',ROOT/'fw/dsp/ir_check.h',ROOT/'fw/dsp/reverb.h',ROOT/'fw/dsp/reverb_check.h',ROOT/'fw/dsp/fx_math.h',ROOT/'fw/dsp/spectrum.h',ROOT/'fw/dsp/tuner.h',ROOT/'fw/dsp/drop.h',ROOT/'fw/dsp/doubler.h',ROOT/'fw/dsp/stomps.h',ROOT/'fw/passthrough/a2_runtime.h']
+     elif args.dsp_a2:
+         if args.dsp_a2.name!='nam_a2_model.h':parser.error('--dsp-a2 expects a nam_a2_model.h')
+         sources += [ROOT/'fw/dsp/nam_a2.h',args.dsp_a2.resolve()]
+diff --git a/tools/tests/bank_write_host.c b/tools/tests/bank_write_host.c
+new file mode 100644
+index 0000000..6f03139
+--- /dev/null
++++ b/tools/tests/bank_write_host.c
+@@ -0,0 +1,66 @@
++/* Host harness for fw/dsp/bank_write.h: NOR flash that loses power after a number of byte-steps. */
++#include <stdio.h>
++#include "bank_write.h"
++#include "pedal_params.h"
++static uint8_t nor[A2_BANK_REGION];
++static long budget = -1;
++static unsigned rng = 1, erases;
++static a2_upload_store amps;
++static ir_store irs;
++static float buffers[3][A2_UPLOAD_FLOATS];
++static bw_image image;
++static unsigned rnd(void) { rng = rng * 1103515245u + 12345u; return rng >> 8; }
++static bool sim_erase(void *c, uint32_t off) {
++  (void)c;
++  if (off % PS_SECTOR || off >= PS_BANK_OFFSET) return false;      /* never the settings area */
++  erases++;
++  for (uint32_t i = 0; i < PS_SECTOR; i++) {
++    if (!budget) { nor[off + i] = (uint8_t)rnd(); return false; }
++    if (budget > 0) budget--;
++    nor[off + i] = 0xFF;
++  }
++  return true;
++}
++static bool sim_program(void *c, uint32_t off, const uint8_t *p, uint32_t n) {
++  (void)c;
++  if (off % 256u || n != 256u || off >= PS_BANK_OFFSET) return false;
++  for (uint32_t i = 0; i < n; i++) {
++    if (!budget) { nor[off + i] &= (uint8_t)(p[i] | (uint8_t)rnd()); return false; }
++    if (budget > 0) budget--;
++    nor[off + i] &= p[i];
++  }
++  return true;
++}
++static const ps_flash flash = {NULL, nor, sim_erase, sim_program};
++uint8_t *area(void) { return nor; }
++void reset(void) { memset(nor, 0xFF, sizeof nor); a2_upload_init(&amps, buffers); ir_store_init(&irs); budget = -1; erases = 0; }
++unsigned erased(void) { return erases; }
++int put_amp(int slot, const uint8_t *weights, const uint8_t *meta) {
++  a2_bank_entry e = {.slot = (uint8_t)slot, .meta = meta, .weights = weights, .crc = a2_crc_buf(weights, A2_UPLOAD_BYTES)};
++  return a2_bank_stage(&amps, &e) && a2_upload_commit(&amps, (unsigned)slot);
++}
++int put_ir(int slot, const uint8_t *p, unsigned len) { return ir_load_slot(&irs.slots[slot], p, len, ir_crc_buf(p, len)); }
++void drop_amp(int slot) { a2_upload_remove(&amps, (unsigned)slot); }
++void damage(int slot) { amps.slots[slot].weights[7] += 1.0f; }
++int save(long power) {
++  budget = power;
++  int r = bw_build(&image, &amps, &irs) ? bw_save(&flash, &image) : BW_DAMAGED;
++  budget = -1;
++  return r;
++}
++/* What the pedal finds at power-up: the bank's result, or 100 + the IR block's. */
++int parse(void) {
++  a2_bank_info info; a2_bank_entry e[NAM_A2_SLOTS]; ir_block_entry ie[IR_SLOTS]; unsigned n;
++  int r = a2_bank_parse(nor, &info, e);
++  return r ? r : 100 + ir_block_parse(nor + IR_BLOCK_OFFSET, a2_get_u32(nor + 60), ie, &n);
++}
++/* The longest answer to !sPRM, for its 512-byte line. */
++int longest_report(void) {
++  int n = 3 + 2;
++  for (size_t i = 0; i < PP_COUNT; i++) {
++    int a = snprintf(NULL, 0, " %02x=%d", pp_defs[i].id, pp_defs[i].min), b = snprintf(NULL, 0, " %02x=%d", pp_defs[i].id, pp_defs[i].max);
++    n += a > b ? a : b;
++  }
++  return n;
++}
++unsigned saved_params(void) { unsigned n = 0; for (size_t i = 0; i < PP_COUNT; i++) n += pp_is_saved(pp_defs[i].id); return n; }
+diff --git a/tools/tests/doubler_host.c b/tools/tests/doubler_host.c
+new file mode 100644
+index 0000000..f7218d7
+--- /dev/null
++++ b/tools/tests/doubler_host.c
+@@ -0,0 +1,18 @@
++/* Host harness for fw/dsp/doubler.h. doubler_host guitar.f32 amp.f32 out.f32 tight width [every]: out is left,right.
++ * With `every` it is switched on and off each that many blocks. Prints the delay of each block to stderr. */
++#include <stdio.h>
++#include <stdlib.h>
++#include "doubler.h"
++int main(int c, char **v) {
++  static drop_line line; static dbl_state s; float g[32], l[32], r[32];
++  FILE *a = fopen(v[1], "rb"), *b = fopen(v[2], "rb"), *o = fopen(v[3], "wb"); if (c < 6 || !a || !b || !o) return 2;
++  for (int i = 0; i < (int)DROP_SIZE; i++) line.x[i] = 1e9f;           /* old rubbish must never be heard */
++  const int every = c > 6 ? atoi(v[6]) : 0; long n = 0;
++  while (fread(g, 4, 32, a) == 32 && fread(l, 4, 32, b) == 32) {
++    const bool on = every >= 0 && (!every || (n / every) % 2 == 0);
++    if (!dbl_process(&s, &line, on, atoi(v[4]), atoi(v[5]), 100, g, l, r)) for (int i = 0; i < 32; i++) r[i] = l[i];
++    for (int i = 0; i < 32; i++) { fwrite(l + i, 4, 1, o); fwrite(r + i, 4, 1, o); }
++    fprintf(stderr, "%.3f %d %u\n", s.delay, s.fading, s.attacks); n++;
++  }
++  return fclose(o);
++}
+diff --git a/tools/tests/drop_host.c b/tools/tests/drop_host.c
+new file mode 100644
+index 0000000..0288654
+--- /dev/null
++++ b/tools/tests/drop_host.c
+@@ -0,0 +1,20 @@
++/* Host harness for fw/dsp/drop.h. drop_host in.f32 out.f32 semitones [every] : with `every`, the drop is changed
++ * each that many blocks through a fixed list. Prints what happened. */
++#include <stdio.h>
++#include <stdlib.h>
++#include "drop.h"
++int main(int c, char **v) {
++  static drop_line line; static drop_low low; static drop_scratch work; static drop_state s;
++  static const int list[] = {2, 0, 12, 1, 0, 0, 7, 4, 0, 12};
++  FILE *f = fopen(v[1], "rb"), *g = fopen(v[2], "wb"); float x[32], y[32]; if (!f || !g || c < 4) return 2;
++  for (int i = 0; i < (int)DROP_SIZE; i++) line.x[i] = 1e9f;          /* old rubbish must never be heard */
++  drop_init(&s, &line, &low, &work); const int every = c > 4 ? atoi(v[4]) : 0; long n = 0, used = 0; float least = 1e9f, most = 0; double sum = 0;
++  while (fread(x, 4, 32, f) == 32) {
++    const int d = every ? list[(n / every) % 10] : atoi(v[3]);
++    const bool on = drop_process(&s, d, x, y);
++    if (on) { used++; float e = s.delay; sum += e; if (e < least) least = e; if (e > most) most = e; }
++    fwrite(on ? y : x, 4, 32, g); n++;
++  }
++  printf("blocks=%ld used=%ld jumps=%u attacks=%u least=%.1f most=%.1f mean=%.1f\n", n, used, s.jumps, s.attacks, least, most, used ? sum / used : 0);
++  fclose(f); return fclose(g);
++}
+diff --git a/tools/tests/pedal_controls_host.c b/tools/tests/pedal_controls_host.c
+index 23e716a..de18a03 100644
+--- a/tools/tests/pedal_controls_host.c
++++ b/tools/tests/pedal_controls_host.c
+@@ -5,11 +5,13 @@ int knob_accept(unsigned *held, unsigned raw) { uint32_t h = *held; bool r = pc_
+ static pc_footswitch fs;
+ void fs_init(int pressed, unsigned now) { pc_fs_init(&fs, pressed, now); }
+ int fs_step(int pressed, int alt, unsigned now) { return pc_fs_step(&fs, pressed, alt, now); }
++unsigned other_amp(unsigned cur, int a, int b) { return pc_other_amp(cur, a, b); }
+ unsigned next_mode(unsigned cur, int a, int b) { return pc_next_mode(cur, a, b); }
+ /* magnitude response of the EQ at f (Hz), by running a sine through it */
+-float eq_gain_db(float bass_db, float treble_db, float f) {
+-  pc_eq e; pc_bq_state st[2] = {{0, 0}, {0, 0}};
++float eq_gain_db(float bass_db, float mid_db, float treble_db, float f) {
++  pc_eq e; pc_bq_state st[3] = {{0, 0}, {0, 0}, {0, 0}};
+   pc_shelf(&e.bass, false, PC_BASS_HZ, bass_db, 48000.0f);
++  pc_peak(&e.mid, PC_MID_HZ, PC_MID_Q, mid_db, 48000.0f);
+   pc_shelf(&e.treble, true, PC_TREBLE_HZ, treble_db, 48000.0f);
+   float buf[32], in[32]; double so = 0, si = 0; unsigned n = 0;
+   for (unsigned blk = 0; blk < 3000; blk++) {
+@@ -28,6 +30,7 @@ static pc_altbtn ab;
+ void alt_init(int pressed, unsigned now) { pc_alt_init(&ab, pressed, now); }
+ int alt_step(int pressed, int fs, unsigned now) { return pc_alt_step(&ab, pressed, fs, now); }
+ /* returns packed rgb of LED i */
++void colour(unsigned amp, unsigned c) { pc_colour[amp] = (uint8_t)c; }
+ unsigned led(unsigned i, unsigned mode, int bypass, unsigned layer, unsigned hold, unsigned now) {
+   pc_rgb o[4]; pc_led_frame(o, mode, bypass, layer, hold, now);
+   return ((unsigned)o[i].r << 16) | ((unsigned)o[i].g << 8) | o[i].b;
+diff --git a/tools/tests/stomps_host.c b/tools/tests/stomps_host.c
+new file mode 100644
+index 0000000..b61b7b5
+--- /dev/null
++++ b/tools/tests/stomps_host.c
+@@ -0,0 +1,27 @@
++/* Host harness for fw/dsp/stomps.h: stomps_host which in.f32 out.f32 every a b c d [a2]. With `every` it is switched
++ * on and off each that many blocks; with a2, a changes to it halfway. */
++#include <stdio.h>
++#include <stdlib.h>
++#include "stomps.h"
++int main(int c, char **v) {
++  static boost_state bo; static phaser_state ph; static chorus_state ch; static delay_state de;
++  static int16_t cl[CHORUS_SIZE], dl[DELAY_SIZE];
++  if (c < 9) return 2;
++  for (unsigned i = 0; i < CHORUS_SIZE; i++) cl[i] = 32000;             /* old rubbish must never be heard */
++  for (unsigned i = 0; i < DELAY_SIZE; i++) dl[i] = 32000;
++  FILE *f = fopen(v[2], "rb"), *o = fopen(v[3], "wb"); if (!f || !o) return 2;
++  const int every = atoi(v[4]); int p[4]; for (int k = 0; k < 4; k++) p[k] = atoi(v[5 + k]);
++  float x[32]; long n = 0; fseek(f, 0, SEEK_END); const long blocks = ftell(f) / 128; rewind(f);
++  while (fread(x, 4, 32, f) == 32) {
++    const bool on = every >= 0 && (!every || (n / every) % 2 == 0);
++    if (c > 9 && n == blocks / 2) p[0] = atoi(v[9]);
++    switch (v[1][0]) {
++      case 'b': boost_process(&bo, on, p[0], p[1], x); break;
++      case 'p': phaser_process(&ph, on, p[0], p[1], p[2], x); break;
++      case 'c': chorus_process(&ch, cl, on, p[0], p[1], p[2], x, NULL); break;
++      default: delay_process(&de, dl, on, p[0], p[1], p[2], p[3], x, NULL);
++    }
++    fwrite(x, 4, 32, o); n++;
++  }
++  return fclose(o);
++}
+diff --git a/tools/tests/test_bank_write.py b/tools/tests/test_bank_write.py
+new file mode 100644
+index 0000000..22a5875
+--- /dev/null
++++ b/tools/tests/test_bank_write.py
+@@ -0,0 +1,154 @@
++"""The pedal's own capture bank (fw/dsp/bank_write.h): byte for byte what the Python tools build, no needless
++erasing, and a power cut at any moment leaves the old bank, the new one, or none, never a wrong one."""
++import ctypes
++from pathlib import Path
++import struct
++import subprocess
++import sys
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / 'deskkit'))
++import capture_bank as cb  # noqa: E402
++import ir_files as irf  # noqa: E402
++from capture_protocol import encode_metadata  # noqa: E402
++
++OK, SAME, DAMAGED, ERASE, PROGRAM, VERIFY = range(6)
++SETTINGS = 0xE000
++
++
++def weights(seed):
++    return struct.pack('<1871f', *[((i * 37 + seed) % 101 - 50) / 100.0 for i in range(1871)])
++
++
++def meta(name, loudness=-20.5):
++    return encode_metadata(name, 'ab' * 32, loudness, 3)
++
++
++def cabinet(name, taps, channels=1):
++    return irf.encode(name, [[((i * 13 + c) % 17 - 8) / 20.0 for i in range(taps)] for c in range(channels)])
++
++
++class BankWrite(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.temp = tempfile.TemporaryDirectory()
++        lib = Path(cls.temp.name) / 'bw.so'
++        subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-I', str(ROOT / 'fw/dsp'),
++                        str(Path(__file__).with_name('bank_write_host.c')), '-o', str(lib)], check=True)
++        cls.c = ctypes.CDLL(str(lib))
++        cls.c.area.restype = ctypes.POINTER(ctypes.c_ubyte)
++        cls.c.save.argtypes = [ctypes.c_long]
++
++    @classmethod
++    def tearDownClass(cls):
++        cls.temp.cleanup()
++
++    def setUp(self):
++        self.c.reset()
++
++    def flash(self):
++        return ctypes.string_at(self.c.area(), cb.REGION)
++
++    def amp(self, slot, seed, name='amp', **kw):
++        self.assertTrue(self.c.put_amp(slot, weights(seed), meta(name, **kw)))
++        return dict(slot=slot, weights=weights(seed), metadata=meta(name, **kw))
++
++    def ir(self, slot, *args):
++        p = cabinet(*args)
++        self.assertTrue(self.c.put_ir(slot, p, len(p)))
++        return slot, p
++
++    def expected(self, amps, irs=(), mode='a'):
++        bank = cb.build(amps, mode)
++        blob = bytearray(b'\xff' * cb.REGION)
++        blob[:len(bank)] = bank
++        if irs:
++            block = irf.build_block(dict(irs), struct.unpack_from('<I', bank, 60)[0])
++            blob[0x8000:0x8000 + len(block)] = block
++        return bytes(blob)
++
++    def test_same_bytes_as_the_python_tools(self):
++        a, b = self.amp(0, 1, 'Orange OR30'), self.amp(1, 2, 'x' * 32, loudness=-17.25)
++        self.assertEqual(self.c.save(-1), OK)
++        self.assertEqual(self.flash(), self.expected([a, b]))
++        irs = [self.ir(0, 'Cab 4x12', 1024, 2), self.ir(1, 'Open back', 333)]
++        self.assertEqual(self.c.save(-1), OK)
++        self.assertEqual(self.flash(), self.expected([a, b], irs))
++        self.assertEqual(self.c.parse(), 100)
++
++    def test_one_or_no_capture(self):
++        b = self.amp(1, 5)
++        self.assertEqual(self.c.save(-1), OK)
++        self.assertEqual(self.flash(), self.expected([b], mode='b'))
++        self.c.drop_amp(1)
++        self.assertEqual(self.c.save(-1), OK)
++        self.assertEqual(self.c.parse(), 101)
++
++    def test_any_loudness_stays(self):
++        for loudness in (-17.123, -199.999, -0.001, 0.0, 12.347):
++            self.amp(0, 1, loudness=loudness)
++            self.assertEqual(self.c.save(-1), OK)
++            first = self.flash()
++            self.assertAlmostEqual(struct.unpack_from('<f', first, 64 + 4 + 68)[0], loudness, delta=0.0011)
++            self.assertTrue(self.c.put_amp(0, first[64 + 76:64 + 76 + 7484], first[68:140]))     # as at power-up
++            self.assertEqual(self.c.save(-1), SAME, loudness)
++
++    def test_nothing_new_erases_nothing(self):
++        self.amp(0, 1)
++        self.ir(0, 'Cab', 1024)
++        self.assertEqual(self.c.save(-1), OK)
++        before, erased = self.flash(), self.c.erased()
++        self.assertEqual(self.c.save(-1), SAME)
++        self.assertEqual((self.flash(), self.c.erased()), (before, erased))
++
++    def test_settings_area_stays(self):
++        ctypes.memset(ctypes.addressof(self.c.area().contents) + SETTINGS, 0x5A, 0x2000)
++        self.amp(0, 1)
++        self.ir(0, 'Cab', 1024, 2)
++        self.ir(1, 'Cab', 1024, 2)
++        self.assertEqual(self.c.save(-1), OK)
++        self.assertEqual(self.flash()[SETTINGS:], b'\x5a' * 0x2000)
++
++    def test_damaged_memory_is_never_written(self):
++        self.amp(0, 1)
++        self.assertEqual(self.c.save(-1), OK)
++        before = self.flash()
++        self.c.damage(0)
++        self.assertEqual(self.c.save(-1), DAMAGED)
++        self.assertEqual(self.flash(), before)
++
++    def test_power_cuts(self):
++        def fill(seed):
++            self.amp(0, seed)
++            self.amp(1, seed + 1)
++            self.ir(0, f'Cab {seed}', 1024, 1 + seed % 2)
++        self.c.reset()
++        fill(1)
++        self.assertEqual(self.c.save(-1), OK)
++        old = self.flash()
++        fill(4)
++        self.assertEqual(self.c.save(-1), OK)
++        new = self.flash()
++        outcomes = set()
++        for power in list(range(0, 600, 37)) + list(range(600, 80000, 431)):
++            self.c.reset()
++            ctypes.memmove(self.c.area(), old, len(old))
++            fill(4)
++            r = self.c.save(power)
++            found = self.flash()
++            if self.c.parse() >= 100:
++                self.assertIn(found, (old, new), power)
++            outcomes.add((r == OK, self.c.parse() >= 100))
++            self.assertEqual(self.c.save(-1) in (OK, SAME), True, power)     # the next try mends it
++            self.assertEqual(self.flash(), new, power)
++        self.assertEqual(outcomes, {(True, True), (False, False)})
++
++    def test_reports_and_records_fit(self):
++        self.assertLess(self.c.longest_report(), 512)
++        self.assertLessEqual(self.c.saved_params(), 78)
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/tests/test_doubler.py b/tools/tests/test_doubler.py
+new file mode 100644
+index 0000000..3a74308
+--- /dev/null
++++ b/tools/tests/test_doubler.py
+@@ -0,0 +1,89 @@
++"""Doubler (fw/dsp/doubler.h): off is untouched, the delay stays in range and moves, no clicks, width does what it says."""
++import array
++import math
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[2]
++FS = 48000
++
++
++class DoublerTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.dir = tempfile.TemporaryDirectory()
++        cls.exe = Path(cls.dir.name) / 'doubler'
++        subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
++                        '-fsanitize=address,undefined', '-I', str(ROOT / 'fw/dsp'),
++                        str(ROOT / 'tools/tests/doubler_host.c'), '-o', str(cls.exe), '-lm'], check=True)
++        # notes picked every 0.4 s
++        cls.notes = [0.3 * math.exp(-(i % 19200) / 9600) * math.sin(2 * math.pi * 196 * i / FS) * min(1, (i % 19200) / 24) for i in range(5 * FS // 32 * 32)]
++        cls.sine = [0.3 * math.sin(2 * math.pi * 196 * i / FS) for i in range(5 * FS // 32 * 32)]
++
++    @classmethod
++    def tearDownClass(cls):
++        cls.dir.cleanup()
++
++    def go(self, x, *args, guitar=None):
++        d = Path(self.dir.name)
++        (d / 'x').write_bytes(array.array('f', x).tobytes()); (d / 'g').write_bytes(array.array('f', guitar or x).tobytes())
++        r = subprocess.run([str(self.exe), str(d / 'g'), str(d / 'x'), str(d / 'y'), *map(str, args)], check=True, capture_output=True, text=True)
++        y = array.array('f', (d / 'y').read_bytes())
++        return y[0::2], y[1::2], [l.split() for l in r.stderr.splitlines()]
++
++    def test_off_is_untouched(self):
++        l, r, _ = self.go(self.notes, 50, 100, -1)
++        x = array.array('f', self.notes)
++        self.assertEqual(l, x); self.assertEqual(r, x)
++
++    def test_full_width_leaves_one_side_alone(self):
++        l, r, _ = self.go(self.notes, 50, 100)
++        self.assertLess(max(abs(a - b) for a, b in zip(l[FS:], self.notes[FS:])), 1e-6)
++        self.assertGreater(max(abs(a - b) for a, b in zip(r[FS:], self.notes[FS:])), 0.1)
++
++    def test_no_width_is_the_same_on_both_sides(self):
++        l, r, _ = self.go(self.notes, 50, 0)
++        self.assertLess(max(abs(a - b) for a, b in zip(l[FS:], r[FS:])), 1e-6)
++
++    def test_mono_keeps_the_lows(self):
++        # a low E, whose copy a few ms later would cancel it now and then
++        x = [0.3 * math.sin(2 * math.pi * 82.4 * i / FS) for i in range(5 * FS // 32 * 32)]
++        for tight in (100, 50, 0):
++            l, _, _ = self.go(x, tight, 0)
++            loud = [max(map(abs, l[at:at + 1200])) for at in range(FS, len(l) - 1200, 600)]
++            self.assertGreater(min(loud), 0.18); self.assertLess(max(loud), 0.32)
++
++    def test_mono_does_not_sweep(self):
++        for tight in (100, 50, 0):
++            _, _, log = self.go(self.notes, tight, 0)
++            ms = [float(l[0]) / 48 for l in log]
++            still = [abs(b - a) for a, b, l in zip(ms, ms[1:], log[1:]) if l[1] != '160']
++            self.assertLess(max(still), 1e-3)
++            self.assertGreater(len({round(m, 1) for m in ms}), 5)                       # but each note has its own
++            self.assertGreater(min(ms), 15); self.assertLess(max(ms), 46)
++
++    def test_delay_range_and_movement(self):
++        for tight, low, high in ((100, 5, 11), (50, 6, 25), (0, 7, 39)):
++            _, _, log = self.go(self.notes, tight, 100)
++            ms = [float(l[0]) / 48 for l in log]
++            with self.subTest(tight=tight):
++                self.assertGreater(min(ms), low); self.assertLess(max(ms), high)
++                self.assertGreater(max(ms) - min(ms), 0.4 * (high - low) * 0.6)
++                self.assertGreaterEqual(int(log[-1][2]), 11)                        # every note was heard
++                # between picks: 12 cents at most
++                steps = [abs(b - a) / (32 / 48) for a, b, l in zip(ms, ms[1:], log[1:]) if l[1] != '160']
++                self.assertLess(max(steps), 0.00058 * 12.5); self.assertGreater(max(steps), 0.00058)
++
++    def test_no_clicks_and_no_old_sound(self):
++        for args in ((0, 100), (0, 0), (50, 60, 97)):
++            l, r, _ = self.go(self.sine, *args)
++            for y in (l, r):
++                with self.subTest(args=args):
++                    self.assertLess(max(map(abs, y)), 0.45)
++                    self.assertLess(max(abs(a - b) for a, b in zip(y, y[1:])), 0.02)   # the sine itself moves 0.008
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/tests/test_drop.py b/tools/tests/test_drop.py
+new file mode 100644
+index 0000000..8d16860
+--- /dev/null
++++ b/tools/tests/test_drop.py
+@@ -0,0 +1,63 @@
++"""Drop tuning (fw/dsp/drop.h) on made-up strings: right pitch, even level, no clicks, untouched when off."""
++import array
++import math
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[2]
++FS = 48000
++
++
++def level(x, hz):
++    """How much of one frequency there is, over a tenth of a second."""
++    n = len(x)
++    w = [0.5 - 0.5 * math.cos(2 * math.pi * i / n) for i in range(n)]
++    a = sum(v * k * math.cos(2 * math.pi * hz * i / FS) for i, (v, k) in enumerate(zip(x, w)))
++    b = sum(v * k * math.sin(2 * math.pi * hz * i / FS) for i, (v, k) in enumerate(zip(x, w)))
++    return 4 * math.hypot(a, b) / n
++
++
++class DropTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.dir = tempfile.TemporaryDirectory()
++        cls.exe = Path(cls.dir.name) / 'drop'
++        subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', '-I', str(ROOT / 'fw/dsp'),
++                        str(ROOT / 'tools/tests/drop_host.c'), '-o', str(cls.exe), '-lm'], check=True)
++
++    @classmethod
++    def tearDownClass(cls):
++        cls.dir.cleanup()
++
++    def run_drop(self, x, *args):
++        src, dst = Path(self.dir.name) / 'x', Path(self.dir.name) / 'y'
++        src.write_bytes(array.array('f', x).tobytes())
++        subprocess.run([str(self.exe), str(src), str(dst), *map(str, args)], check=True, capture_output=True)
++        return array.array('f', dst.read_bytes())
++
++    def test_pitch_and_even_level(self):
++        for hz in (82.41, 220.0, 659.3):
++            x = [0.3 * math.sin(2 * math.pi * hz * i / FS) for i in range(2 * FS)]
++            for semitones in (1, 2, 5, 12):
++                y = self.run_drop(x, semitones)
++                want = hz * 2 ** (-semitones / 12)
++                got = [level(y[at:at + 4800], want) for at in range(FS // 2, 2 * FS - 4800, 9600)]
++                with self.subTest(hz=hz, semitones=semitones):
++                    self.assertGreater(min(got), 0.28)
++                    self.assertLess(max(got), 0.32)
++
++    def test_off_is_untouched(self):
++        x = array.array('f', [0.3 * math.sin(i * 0.05) for i in range(9600)])
++        self.assertEqual(self.run_drop(x, 0), x)
++
++    def test_switching_never_clicks_or_plays_old_sound(self):
++        x = [0.3 * math.sin(2 * math.pi * 110 * i / FS) for i in range(3 * FS)]
++        y = self.run_drop(x, 0, 97)
++        self.assertLess(max(map(abs, y)), 0.4)
++        self.assertLess(max(abs(a - b) for a, b in zip(y, y[1:])), 0.02)   # the sine itself moves 0.004
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/tests/test_pedal_controls.py b/tools/tests/test_pedal_controls.py
+index a164ee5..5b5ed5e 100644
+--- a/tools/tests/test_pedal_controls.py
++++ b/tools/tests/test_pedal_controls.py
+@@ -6,7 +6,7 @@ import tempfile
+ import unittest
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+-NONE, TAP, ALT_TAP, HOLD, ALT_HOLD = range(5)
++NONE, TAP, ALT_TAP, HOLD, ALT_HOLD, LONG = range(6)
+ 
+ 
+ class Controls(unittest.TestCase):
+@@ -19,7 +19,7 @@ class Controls(unittest.TestCase):
+         cls.c = ctypes.CDLL(str(lib))
+         cls.c.volume_db.restype = ctypes.c_float
+         cls.c.eq_gain_db.restype = ctypes.c_float
+-        cls.c.eq_gain_db.argtypes = [ctypes.c_float] * 3
++        cls.c.eq_gain_db.argtypes = [ctypes.c_float] * 4
+ 
+     @classmethod
+     def tearDownClass(cls):
+@@ -46,6 +46,13 @@ class Controls(unittest.TestCase):
+         vals = [h(r, 24) for r in range(0, 4096, 5)]
+         self.assertEqual(vals, sorted(vals))
+ 
++    def test_tap_goes_between_a_and_b(self):
++        n = self.c.other_amp
++        self.assertEqual([n(m, 1, 1) for m in (0, 1, 2, 3)], [1, 2, 1, 1])   # never to stereo
++        self.assertEqual([n(m, 1, 0) for m in (0, 1)], [1, 1])
++        self.assertEqual([n(m, 0, 1) for m in (0, 2)], [2, 2])
++        self.assertEqual(n(0, 0, 0), 0)
++
+     def test_knob_hysteresis(self):
+         held = ctypes.c_uint(2000)
+         self.assertFalse(self.c.knob_accept(ctypes.byref(held), 2010))
+@@ -72,9 +79,9 @@ class Controls(unittest.TestCase):
+         self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (300, 0, 0)])], [TAP])
+         self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (150, 1, 1), (200, 1, 0), (300, 0, 0)])], [ALT_TAP])
+         self.assertEqual([e for _, e in self.run_fs([(100, 1, 1), (300, 0, 1)])], [ALT_TAP])
+-        held = self.run_fs([(100, 1, 0), (5600, 0, 0)])
+-        self.assertEqual([e for _, e in held], [HOLD])            # no tap after a hold
+-        self.assertTrue(5100 <= held[0][0] <= 5150)
++        held = self.run_fs([(100, 1, 0), (8600, 0, 0)])
++        self.assertEqual([e for _, e in held], [LONG, HOLD])      # no tap after a hold
++        self.assertTrue(3100 <= held[0][0] <= 3150 and 8100 <= held[1][0] <= 8150)
+         self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (3000, 0, 0)])], [TAP])   # 2.9 s: still a tap
+ 
+     def test_debounce_and_boot_state(self):
+@@ -93,14 +100,17 @@ class Controls(unittest.TestCase):
+ 
+     def test_eq(self):
+         g = self.c.eq_gain_db
+-        self.assertAlmostEqual(g(0, 0, 1000), 0.0, delta=0.05)
+-        self.assertAlmostEqual(g(12, 0, 30), 12.0, delta=0.6)        # bass shelf boost
+-        self.assertAlmostEqual(g(12, 0, 8000), 0.0, delta=0.3)
+-        self.assertAlmostEqual(g(-12, 0, 30), -12.0, delta=0.6)
+-        self.assertAlmostEqual(g(0, 12, 15000), 12.0, delta=0.8)     # treble shelf boost
+-        self.assertAlmostEqual(g(0, 12, 100), 0.0, delta=0.3)
+-        self.assertAlmostEqual(g(0, -12, 15000), -12.0, delta=0.8)
+-
++        self.assertAlmostEqual(g(0, 0, 0, 1000), 0.0, delta=0.05)
++        self.assertAlmostEqual(g(12, 0, 0, 30), 12.0, delta=0.6)        # bass shelf boost
++        self.assertAlmostEqual(g(12, 0, 0, 8000), 0.0, delta=0.3)
++        self.assertAlmostEqual(g(-12, 0, 0, 30), -12.0, delta=0.6)
++        self.assertAlmostEqual(g(0, 0, 12, 15000), 12.0, delta=0.8)     # treble shelf boost
++        self.assertAlmostEqual(g(0, 0, 12, 100), 0.0, delta=0.3)
++        self.assertAlmostEqual(g(0, 0, -12, 15000), -12.0, delta=0.8)
++        self.assertAlmostEqual(g(0, 12, 0, 700), 12.0, delta=0.1)    # mid
++        self.assertAlmostEqual(g(0, -12, 0, 700), -12.0, delta=0.1)
++        self.assertLess(abs(g(0, 12, 0, 60)), 0.8)
++        self.assertLess(abs(g(0, 12, 0, 9000)), 0.8)
+ 
+     def test_layers(self):
+         n = self.c.next_layer
+@@ -142,12 +152,15 @@ class Controls(unittest.TestCase):
+         G, R, B, W, OFF = 0x00ff00, 0xff0000, 0x0000ff, 0xffffff, 0
+         self.assertEqual([L(i, 1, 0, 0, 0, 0) for i in range(4)], [G, G, G, OFF])   # A, normal
+         self.assertEqual(L(0, 2, 0, 0, 0, 0), R)
+-        self.assertEqual(L(1, 3, 0, 0, 0, 0), B)
++        self.assertEqual(L(1, 3, 0, 0, 0, 0), G)                                      # stereo as A
++        self.c.colour(0, 6); self.c.colour(1, 20)
++        self.assertEqual((L(0, 1, 0, 0, 0, 0), L(0, 3, 0, 0, 0, 0), L(0, 2, 0, 0, 0, 0)), (B, B, OFF))
++        self.c.colour(0, 3); self.c.colour(1, 0)
+         self.assertEqual([L(i, 3, 1, 0, 0, 0) for i in range(4)], [OFF] * 4)         # bypass: dark
+         self.assertEqual((L(0, 3, 0, 2, 0, 0), L(0, 3, 0, 2, 0, 300), L(3, 3, 0, 2, 0, 300)), (R, OFF, R))  # layer B blinks
+         self.assertEqual(L(3, 3, 0, 1, 0, 0), G)
+-        self.assertEqual(L(3, 1, 0, 0, 900, 0), OFF)                                 # short hold: no warning
+-        self.assertEqual({L(3, 1, 0, 0, 1500, t) for t in range(0, 200, 10)}, {W, OFF})   # hold warning
++        self.assertEqual(L(3, 1, 0, 0, 4900, 0), OFF)                                 # short hold: no warning
++        self.assertEqual({L(3, 1, 0, 0, 5500, t) for t in range(0, 200, 10)}, {W, OFF})   # hold warning
+ 
+     def run_alt(self, events, pressed0=0):
+         """events: (t_ms, alt, footswitch); returns [(t, event)] sampled every 5 ms."""
+@@ -183,7 +196,7 @@ class Controls(unittest.TestCase):
+ 
+     def test_flash_overlay(self):
+         c = self.c
+-        G, B, W, OFF = 0x00ff00, 0x0000ff, 0xffffff, 0
++        G, W, OFF = 0x00ff00, 0xffffff, 0
+         c.flash_start(1, 1000)                                        # freeze: fast white
+         self.assertEqual([c.led_fl(i, 1, 0, 1000) for i in range(4)], [W] * 4)
+         self.assertEqual(c.led_fl(0, 1, 0, 1060), OFF)
+@@ -192,7 +205,7 @@ class Controls(unittest.TestCase):
+         self.assertEqual(c.flash_kind(), 0)
+         c.flash_start(2, 0)                                           # unfreeze: 3 slow flashes, mode colour
+         seq = [c.led_fl(0, 3, 0, t) for t in range(0, 900, 150)]
+-        self.assertEqual(seq, [B, OFF] * 3)
++        self.assertEqual(seq, [G, OFF] * 3)
+         c.flash_start(3, 0)                                           # nudge: 300 ms
+         self.assertEqual(c.led_fl(1, 2, 0, 0), W)
+         self.assertEqual(c.led_fl(1, 2, 0, 300), 0xff0000)
+@@ -206,7 +219,8 @@ class Controls(unittest.TestCase):
+         self.assertEqual([e for _, e in self.run_fs([(100, 1, 1), (1900, 0, 1)])], [ALT_TAP])   # 1.8 s: bypass
+         ev = self.run_fs([(100, 1, 1), (300, 1, 0), (6000, 0, 0)])             # ALT let go early, footswitch held
+         self.assertEqual([e for _, e in ev], [])                                # no save, no ToneX, no bypass
+-        self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (5600, 0, 0)])], [HOLD])     # alone: ToneX as before
++        self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (8600, 0, 0)])], [LONG, HOLD])   # alone: tuner, then ToneX
++        self.assertEqual([e for _, e in self.run_fs([(100, 1, 0), (4000, 0, 0)])], [LONG])            # tuner only; no tap on release
+ 
+     def test_save_flashes(self):
+         c = self.c
+diff --git a/tools/tests/test_pedal_settings.py b/tools/tests/test_pedal_settings.py
+index a70f549..cfbb0f8 100644
+--- a/tools/tests/test_pedal_settings.py
++++ b/tools/tests/test_pedal_settings.py
+@@ -231,14 +231,14 @@ class Settings(unittest.TestCase):
+         self.assertIsNone(ps.load(self.area(), BANK))
+ 
+     def test_whole_registry_fits(self):
+-        """Every registry value (EQ and IR included) fits one v4 record with room to spare."""
++        """Every registry value (EQ and IR included) fits one v4 record."""
+         allp = {k: d[3] for k, d in ps.PARAMS.items()}
+-        self.assertLessEqual(len(allp) + 20, ps.MAX_V4)
++        self.assertLessEqual(len(allp), ps.MAX_V4)
+         rec = ps.encode(ps.Settings(params=allp, bank_crc=BANK), 1)
+         self.put_area(0, rec)
+         for k, d in ps.PARAMS.items():
+             self.assertEqual(self.c.restore_param(BANK, k), d[3], hex(k))
+-        many = {0x80 + i: -i for i in range(ps.MAX_V4)}                    # unknown (future) ids
++        many = {0xA0 + i: -i for i in range(ps.MAX_V4)}                    # unknown (future) ids
+         self.assertEqual(ps.decode(ps.encode(ps.Settings(params=many, bank_crc=1), 2)).params, many)
+         with self.assertRaises(ValueError):
+             ps.encode(ps.Settings(params={**many, 250: 0}, bank_crc=1), 2)
+diff --git a/tools/tests/test_stomps.py b/tools/tests/test_stomps.py
+new file mode 100644
+index 0000000..3b04e29
+--- /dev/null
++++ b/tools/tests/test_stomps.py
+@@ -0,0 +1,107 @@
++"""Boost, phaser, chorus and delay (fw/dsp/stomps.h): off is untouched, no clicks, each does what it says."""
++import math
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parents[2]
++FS = 48000
++N = 3 * FS // 32 * 32
++ALL = {'b': (60, 60, 0, 0), 'p': (5, 80, 50, 0), 'c': (8, 60, 60, 0), 'e': (350, 50, 40, 60)}
++
++
++def sine(hz, level=0.2, n=N):
++    return level * np.sin(2 * np.pi * hz * np.arange(n) / FS)
++
++
++def spectrum(x):
++    x = x[-FS:]
++    return 20 * np.log10(np.abs(np.fft.rfft(x * np.blackman(FS))) / (0.42 * FS / 2) + 1e-9)   # one bin per Hz
++
++
++class StompTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.dir = tempfile.TemporaryDirectory()
++        cls.exe = Path(cls.dir.name) / 'stomps'
++        subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-fsanitize=address,undefined',
++                        '-I', str(ROOT / 'fw/dsp'), str(ROOT / 'tools/tests/stomps_host.c'), '-o', str(cls.exe), '-lm'], check=True)
++
++    @classmethod
++    def tearDownClass(cls):
++        cls.dir.cleanup()
++
++    def go(self, which, x, *p, every=0, then=None):
++        d = Path(self.dir.name)
++        np.asarray(x, 'f4').tofile(d / 'i')
++        subprocess.run([self.exe, which, d / 'i', d / 'o', str(every), *map(str, p), *([str(then)] if then is not None else [])], check=True)
++        out = np.fromfile(d / 'o', 'f4').astype(float)
++        self.assertTrue(np.isfinite(out).all())
++        return out
++
++    def test_off_is_untouched(self):
++        x = sine(196).astype('f4')
++        for which, p in ALL.items():
++            self.assertTrue((self.go(which, x, *p, every=-1) == x).all(), which)
++
++    def test_silence_stays_silent(self):
++        for which, p in ALL.items():
++            self.assertLess(np.abs(self.go(which, np.zeros(N), *p)).max(), 1e-6, which)
++
++    def test_switching_does_not_click(self):
++        x = sine(110)
++        for which, p in ALL.items():
++            y = self.go(which, x, *p, every=300)
++            self.assertLess(np.abs(np.diff(y, 2)).max(), 1e-3, which)
++
++    def test_boost_with_a_mid_bump(self):
++        def db(hz, *p):
++            return 20 * math.log10(np.abs(self.go('b', sine(hz, 0.05), *p, 0, 0)[-FS:]).max() / 0.05)
++        self.assertAlmostEqual(db(200, 120, 0), 12, delta=0.05)
++        self.assertAlmostEqual(db(720, 60, 90), 15, delta=0.05)
++        for hz in (40, 12000):
++            self.assertAlmostEqual(db(hz, 60, 90), 6, delta=0.8)
++
++    def test_boost_clips_nothing(self):
++        s = spectrum(self.go('b', sine(500, 0.9), 240, 120, 0, 0))
++        self.assertLess(max(s[60:490].max(), s[510:12000].max()), s[500] - 90)
++
++    def test_phaser_has_notches_that_move(self):
++        noise = np.random.default_rng(2).normal(0, 0.1, 4 * FS)
++        y = self.go('p', noise, 2, 100, 0, 0)
++        def ratio(at):
++            a, b = (np.abs(np.fft.rfft(v[at:at + 4096] * np.hanning(4096))) ** 2 for v in (y, noise))
++            k = np.ones(9)
++            return (np.convolve(a, k, 'same') / np.convolve(b, k, 'same'))[10:400]
++        early, late = ratio(60000), ratio(120000)
++        self.assertLess(10 * np.log10(early.min()), -10)
++        self.assertGreater(abs(int(early.argmin()) - int(late.argmin())), 5)
++        loud = self.go('p', noise, 80, 100, 100, 0)
++        self.assertLess(np.std(loud), 4 * np.std(noise))                 # feedback never runs away
++
++    def test_chorus_is_out_of_tune_by_cents(self):
++        y = self.go('c', sine(1000), 8, 100, 100, 0)
++        s = spectrum(y)
++        self.assertGreater(max(s[1001:1012].max(), s[988:1000].max()), s[1000] - 25)
++        self.assertLess(max(s[1040:3000].max(), s[60:960].max()), s[1000] - 55)
++        self.assertLess(20 * abs(math.log10(np.std(y[FS:]) / np.std(sine(1000)))), 5)
++
++    def test_delay_repeats_on_time_and_darker(self):
++        x = np.zeros(4 * FS); x[2100:2108] = 0.5
++        y = self.go('e', x, 1000, 50, 100, 100)
++        for n, level in ((1, 1.0), (2, 0.5), (3, 0.25)):
++            part = y[2100 + n * FS - 200:2100 + n * FS + 400]
++            self.assertAlmostEqual(part.sum() / x.sum(), level, delta=0.03)
++            self.assertLess(abs(int(np.abs(part).argmax()) - 200), 60)
++        dark = self.go('e', x, 1000, 50, 100, 0)
++        self.assertLess(np.abs(dark[FS:]).max(), 0.6 * np.abs(y[FS:]).max())
++
++    def test_delay_never_runs_away_and_changes_time_softly(self):
++        y = self.go('e', sine(200, 0.3), 100, 95, 100, 100)
++        self.assertLess(np.abs(y).max(), 2.4)
++        x = sine(110)
++        y = self.go('e', x, 300, 30, 50, 60, then=411)
++        self.assertLess(np.abs(np.diff(y[FS:], 2)).max(), 6 * np.abs(np.diff(x, 2)).max())
+diff --git a/tools/tests/test_tuner.py b/tools/tests/test_tuner.py
+new file mode 100644
+index 0000000..61e4cac
+--- /dev/null
++++ b/tools/tests/test_tuner.py
+@@ -0,0 +1,69 @@
++"""Tuner (fw/dsp/tuner.h): pitch of plucked-string-like tones, silence, noise and the lights."""
++import ctypes, math, random, subprocess, tempfile, unittest
++from pathlib import Path
++ROOT = Path(__file__).resolve().parents[2]
++FS, N = 48000, 12000
++
++
++class Tuner(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.temp = tempfile.TemporaryDirectory(); lib = Path(cls.temp.name) / 't.so'
++        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-I', str(ROOT / 'fw/dsp'),
++                        str(Path(__file__).with_name('tuner_host.c')), '-o', str(lib), '-lm'], check=True)
++        cls.c = ctypes.CDLL(str(lib))
++        cls.c.pitch.restype = cls.c.cents.restype = ctypes.c_float
++        cls.c.cents.argtypes = [ctypes.c_float] * 2
++        cls.c.light.argtypes = [ctypes.c_uint, ctypes.c_float, ctypes.c_int, ctypes.c_uint]
++
++    @classmethod
++    def tearDownClass(cls): cls.temp.cleanup()
++
++    def hear(self, f):
++        s = [f(i / FS) for i in range(N)]
++        self.c.feed((ctypes.c_float * N)(*s), N)
++        return self.c.pitch()
++
++    def string(self, hz, parts, level=0.05, noise=0.0, dc=0.0):
++        r = random.Random(1)
++        return self.hear(lambda t: dc + level * sum(a * math.exp(-t * (k + 1)) * math.sin(2 * math.pi * hz * (k + 1) * t + k)
++                                                    for k, a in enumerate(parts)) + noise * r.gauss(0, 1))
++
++    def test_strings(self):
++        worst = 0
++        for name, hz in (('B0', 30.868), ('E1', 41.203), ('B1', 61.735), ('E2', 82.407), ('A2', 110.0), ('D3', 146.832),
++                         ('G3', 195.998), ('B3', 246.942), ('E4', 329.628), ('E5', 659.255), ('E6', 1318.51)):
++            for off in (-30, -4, 0, 7, 45):
++                f = hz * 2 ** (off / 1200)
++                for parts in ((1,), (1, .6, .4, .3, .2), (.15, 1, .5, .4), (.3, .5, 1, .2)):   # weak fundamentals too
++                    if name == 'E6' and parts[0] < 1: continue      # under 5 samples a period: needs its fundamental
++                    got = self.string(f, parts, noise=0.0002, dc=0.01)
++                    self.assertGreater(got, 0, (name, off, parts))
++                    err = 1200 * math.log2(got / f)
++                    self.assertLess(abs(err), 2.0, (name, off, parts, got))
++                    worst = max(worst, abs(err))
++        print('worst error', round(worst, 2), 'cents')
++
++    def test_nothing_to_tune(self):
++        r = random.Random(2)
++        self.assertEqual(self.hear(lambda t: 0.0), 0)
++        self.assertEqual(self.hear(lambda t: 0.3), 0)                       # DC
++        self.assertEqual(self.string(110, (1,), level=1e-5), 0)            # too soft
++        self.assertEqual(self.hear(lambda t: r.gauss(0, .05)), 0)           # noise
++
++    def test_cents(self):
++        self.assertAlmostEqual(self.c.cents(440, 440), 0, places=3)
++        self.assertAlmostEqual(self.c.cents(82.407, 440), 0, delta=.05)
++        self.assertAlmostEqual(self.c.cents(442, 440), 7.85, delta=.02)
++        self.assertAlmostEqual(self.c.cents(442, 442), 0, places=3)
++
++    def test_lights(self):
++        L = self.c.light
++        self.assertEqual([L(i, 440, 0, 0) for i in range(3)], [0, 0xFF00, 0])
++        self.assertEqual([L(i, 430, 0, 0) for i in range(3)], [0xFF0000, 0, 0])
++        self.assertEqual([L(i, 450, 0, 0) for i in range(3)], [0, 0, 0xFF0000])
++        self.assertEqual([L(i, 0, 0, 0) for i in range(3)], [0, 0, 0])
++        self.assertNotEqual(L(3, 0, 0, 0), L(3, 0, 1, 0))
++
++
++if __name__ == '__main__': unittest.main()
+diff --git a/tools/tests/tuner_host.c b/tools/tests/tuner_host.c
+new file mode 100644
+index 0000000..8893043
+--- /dev/null
++++ b/tools/tests/tuner_host.c
+@@ -0,0 +1,6 @@
++#include "tuner.h"
++static tn_input in; static float x[TN_SPAN], n[TN_LAG + 2];
++void feed(const float *s, unsigned count) { tn_reset(&in); for (unsigned k = 0; k + 32 <= count; k += 32) tn_feed(&in, s + k, 32); }
++float pitch(void) { return tn_take(&in, x) ? tn_find(x, n) : 0.0f; }
++float cents(float hz, float ref) { return tn_cents(hz, ref); }
++unsigned light(unsigned i, float hz, int thru, unsigned now) { pc_rgb o[4]; tn_leds(o, hz, 440.0f, thru, now); return (unsigned)o[i].r << 16 | (unsigned)o[i].g << 8 | o[i].b; }

@@ -1,0 +1,9 @@
+# ToneX One: let the person logged in at this computer open the pedal over USB.
+# Normal mode (IK firmware) and NAM firmware running from memory: serial port
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1963", ATTRS{idProduct}=="00d1", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4007", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# NXP chip loader and flashloader (backup mode)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1fc9", ATTRS{idProduct}=="0135", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="15a2", ATTRS{idProduct}=="0073", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1fc9", ATTR{idProduct}=="0135", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="15a2", ATTR{idProduct}=="0073", TAG+="uaccess"

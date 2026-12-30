@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.jks
+*.keystore
+# Presets that belong to others, for one test
+protocol/private/
+# Backups of a pedal
+*.freetheonepedal

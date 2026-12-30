@@ -45,6 +45,9 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         if (!shared) putAll(NamSettings.forBoth(this))
     }
 
+    /** How many commands it misses first, for the tests. */
+    var deafTo = 0
+
     /** Everything it was told in text, for the tests. */
     val commands = mutableListOf<String>()
 
@@ -131,7 +134,7 @@ class DemoNam(private val playing: Boolean = false, private val installed: Boole
         if (data.size < length) return 0
         val command = String(data, 0, length, Charsets.US_ASCII)
         commands += command
-        obey(command)
+        if (deafTo > 0) deafTo-- else obey(command)
         return length
     }
 

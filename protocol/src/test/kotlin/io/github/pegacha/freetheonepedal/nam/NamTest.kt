@@ -367,4 +367,15 @@ class NamTest {
         assertEquals(-20, find(0) { 0x0A0000 }.first)
         assertEquals(-90, find(0) { 0 }.first)
     }
+
+    @Test
+    fun `asks again if the pedal missed the first question`() = runTest {
+        val pedal = DemoNam(installed = true).apply { deafTo = 2 }
+        val client = NamClient(pedal, backgroundScope)
+        client.connect()
+        assertTrue(client.status.value.ready)
+        assertEquals(3, pedal.commands.count { it == "!sCTS" } - 1)
+        val deaf = NamClient(DemoNam().apply { deafTo = 1000 }, backgroundScope)
+        assertEquals("The pedal didn't answer", runCatching { deaf.connect() }.exceptionOrNull()?.message)
+    }
 }

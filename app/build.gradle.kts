@@ -43,8 +43,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Raise both with every build given to a phone.
-        versionCode = 31
-        versionName = "0.18.0"
+        versionCode = 32
+        versionName = "0.18.1"
     }
 
     signingConfigs {

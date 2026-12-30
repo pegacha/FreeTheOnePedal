@@ -124,7 +124,7 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
         _status.value = NamStatus(phase = Phase.CONNECTING)
         try {
             link.open(::received, ::lost)
-            val controls = ask("!sCTS") { it.startsWith("CTL ") }
+            val controls = firstAnswer()
             // Already playing if the app was only away for a moment.
             if (field(controls, "on") != "1") prepare()
             ask("!sBTS") { it.startsWith("SEL ") }
@@ -137,6 +137,18 @@ class NamClient(private val link: PedalLink, private val scope: CoroutineScope) 
             disconnect()
             throw e
         }
+    }
+
+    /** Right after its port opens, the pedal can miss a question. */
+    private suspend fun firstAnswer(): String {
+        repeat(3) {
+            try {
+                return writing.withLock { exchange("!sCTS", 1500) { it.startsWith("CTL ") } }
+            } catch (e: PedalException) {
+                if (_status.value.phase == Phase.OFFLINE) throw e
+            }
+        }
+        return ask("!sCTS") { it.startsWith("CTL ") }
     }
 
     /** What the firmware does by itself when it starts from the pedal's storage: 48 kHz, its controls on. */

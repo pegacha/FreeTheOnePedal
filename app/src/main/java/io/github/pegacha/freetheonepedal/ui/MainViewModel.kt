@@ -212,8 +212,10 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
                         ports.current == PedalPort.NAM -> connectRunning(UsbLink(getApplication(), PedalPort.NAM))
                         ports.current == PedalPort.LOADER -> {
                             // Also the way back if it can't start by itself any more.
+                            val settings = rememberedSettings()
                             startFromMemory(ownFirmware())
                             putCapturesBack()
+                            namClient.value?.applySettings(settings)
                         }
                         else -> connectOriginal(UsbLink(getApplication(), PedalPort.ORIGINAL))
                     }
@@ -234,7 +236,7 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
                     _offline.value = true
                     orReport {
                         connectNam(DemoNam())
-                        val settings = settingsIn(namPreferences.getString("settings", null))
+                        val settings = rememberedSettings()
                         try {
                             putCapturesBack()
                         } catch (e: IOException) {
@@ -273,6 +275,9 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         if (_demo.value || _trial.value != null || !pedal.status.value.ready) return
         namPreferences.edit().putString("settings", asText(pedal.sceneSettings() - NamSettings.STOMP)).apply()
     }
+
+    /** Read before connecting: what the pedal then has replaces them. */
+    private fun rememberedSettings(): Map<Int, Int> = settingsIn(namPreferences.getString("settings", null)) - NamSettings.BYPASS
 
     private suspend fun connectOriginal(link: PedalLink) {
         val new = PedalClient(link, pedalScope)
@@ -376,6 +381,7 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
     fun startNam() = switch("Starting the NAM firmware") {
         val demo = _demo.value
         letGo()
+        val settings = rememberedSettings()
         if (demo) {
             _demo.value = true
             connectNam(DemoNam(playing = true, installed = demoFlash.startsNam, flash = demoFlash))
@@ -397,6 +403,8 @@ class MainViewModel @JvmOverloads constructor(application: Application, testServ
         }
         try {
             putCapturesBack()
+            // The demo starts afresh.
+            if (!demo) namClient.value?.applySettings(settings)
         } catch (e: IOException) {
             // The firmware runs all the same.
             report(e)

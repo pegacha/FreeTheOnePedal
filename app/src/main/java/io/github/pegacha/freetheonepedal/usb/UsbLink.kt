@@ -53,6 +53,8 @@ class UsbLink(private val context: Context, private val port: PedalPort, private
         val open = session ?: return
         session = null
         withContext(Dispatchers.IO) { open.close() }
+        // Opened again at once, the pedal may not answer.
+        delay(300)
     }
 
     private inner class Session(

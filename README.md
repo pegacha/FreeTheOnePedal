@@ -6,7 +6,7 @@ manage its presets, or turn it into a [Neural Amp Modeler](https://www.neuralamp
 The pedal depends on IK's desktop software. If that ever goes away, the pedal shouldn't become e-waste.
 
 ## Motivation
-1. The Tonex One pedal is a fine piece of hardware but everything about it is locked down to the point that if you ever try to sell it to someone else you have to email the manufacturer to ask for a license transfer. That is not ok at all, music gear is not supposed to be treated in sucha  disposeable manner, digital gear you buy today should be as usable in 40 years as it is today. If IK Multimedia ever goes tits up every single thing that relies on their auth service goes along with it and mostly becomes a paper weight. Unacceptable.
+1. The Tonex One pedal is a fine piece of hardware but everything about it is locked down to the point that if you ever try to sell it to someone else you have to email the manufacturer to ask for a license transfer. That is not ok at all, music gear is not supposed to be treated in such a disposable manner, digital gear you buy today should be as usable in 40 years as it is today. If IK Multimedia ever goes tits up every single thing that relies on their auth service goes along with it and mostly becomes a paper weight. Unacceptable.
 
 2. IK Multimedia never released a mobile app that allows connectivity with their Tonex One pedal, any quick edit you might need to make requires an entire computer, and not just any computer, a computer linked to your account. Unacceptable, really, we've all been carrying computers in our pockets for over a decade at this point. 
 
@@ -26,14 +26,15 @@ The pedal depends on IK's desktop software. If that ever goes away, the pedal sh
 - Turn the cabinets off, for the effects loop of an amp.
 
 **With the custom NAM-enabled firmware**
-- Load NAM captures and cabinet IRs, from files or straight from [TONE3000](https://www.tone3000.com).
+- Load NAM captures (A2-Lite, the kind the pedal can run) and cabinet IRs, from files or straight from [TONE3000](https://www.tone3000.com).
 - Two captures on the pedal: switch between them, play both in stereo, or have the footswitch turn one on and off.
 - Gate, compressor, boost, phaser, 10-band EQ, doubler, chorus, delay, reverb, and a drop tuning of up to 12 semitones.
 - Scenes, level matching, automatic input gain and LED colours.
 
 **With either, or no pedal at all**
 - A chromatic tuner that can also use the phone's microphone.
-- A demo of everything, without a pedal - useful for editing your settings on the tour van!
+- Set up your NAM sounds without the pedal, useful on the tour van!
+- A demo of everything, without a pedal.
 
 ## Before you use it
 
@@ -117,7 +118,7 @@ found. **Please visit their projects.**
 
 ## Made with AI
 
-This app and firmware was built with the help of AI but benefits massively from human research, project and ingenuity. 
+This app and firmware were built with the help of AI but benefits massively from human research, project and ingenuity. 
 
 ## Licence
 
